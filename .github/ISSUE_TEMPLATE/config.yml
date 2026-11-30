@@ -1,0 +1,9 @@
+# Security problems are reported privately (SECURITY.md), never in an issue.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/wardedauth/warded/security/advisories/new
+    about: Report vulnerabilities privately. Never open a public issue for them.
+  - name: Ask a question
+    url: https://github.com/wardedauth/warded/discussions
+    about: Questions and ideas go to GitHub Discussions.

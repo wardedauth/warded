@@ -1,0 +1,38 @@
+{
+  "name": "warded",
+  "version": "0.0.1",
+  "description": "Secure, stable authentication for TypeScript. In early development; not usable yet.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "keywords": ["auth", "authentication", "session", "passkeys", "oauth", "typescript"],
+  "homepage": "https://github.com/wardedauth/warded#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wardedauth/warded.git",
+    "directory": "packages/warded"
+  },
+  "bugs": {
+    "url": "https://github.com/wardedauth/warded/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE", "NOTICE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepack": "node -e \"for (const f of ['LICENSE','NOTICE']) require('node:fs').copyFileSync('../../'+f, f)\""
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

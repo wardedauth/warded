@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+*.log
+.env
+.env.*
+.pnpm-store/
+# copied into the package at pack time from the repository root
+packages/*/LICENSE
+packages/*/NOTICE
