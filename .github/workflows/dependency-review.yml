@@ -1,5 +1,5 @@
 # Fails a pull request that adds a dependency with a known vulnerability or a
-# license that is incompatible with Apache-2.0.
+# license outside the allow list below. A new license needs a reviewed entry.
 name: dependency-review
 
 on:
@@ -19,4 +19,5 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: low
-          deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0
+          # Permissive licenses, and MPL-2.0 (file-level copyleft) for tooling.
+          allow-licenses: Apache-2.0, MIT, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, BlueOak-1.0.0, CC0-1.0, MPL-2.0

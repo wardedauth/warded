@@ -40,5 +40,15 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - name: Check the published package contents
-        run: npm pack --dry-run
         working-directory: packages/warded
+        run: |
+          files="$(npm pack --dry-run --json | jq -r '.[0].files[].path')"
+          printf '%s\n' "$files"
+          missing=0
+          for f in package.json README.md LICENSE NOTICE dist/index.js dist/index.d.ts; do
+            if ! printf '%s\n' "$files" | grep -Fxq "$f"; then
+              echo "missing in the package: $f" >&2
+              missing=1
+            fi
+          done
+          exit "$missing"

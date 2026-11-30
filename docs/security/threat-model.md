@@ -42,9 +42,41 @@ Browser / client  ──HTTP──▶  App + Warded core  ──▶  Database (v
 Everything that crosses a boundary is untrusted until validated: request input,
 provider responses (including ID tokens), database rows read back, plugin return values.
 
+### Build and release
+
+```
+Maintainer ──signed tag v*──▶  GitHub (main, tag ruleset, release)
+                                   │
+                                   ▼
+                     release.yml, job "build" (no OIDC token)
+                     dependencies, tests, build ──▶ tarball + SHA-256
+                                   │
+                                   ▼
+                     job "publish" (environment npm-publish, second maintainer)
+                     OIDC token ──▶ npm trusted publishing ──▶ npm registry
+```
+
+The root of trust for a release is `.github/allowed_signers` on `main`, changed only by
+a reviewed pull request. Dependencies, development tools, third-party actions, and
+anything on a branch other than `main` are untrusted. `release.yml` runs from the tagged
+commit, so its own checks cannot stop a changed copy of the file; the repository and npm
+settings below carry that part.
+
+Settings the release depends on (checked by a maintainer after every change to them):
+
+- tag ruleset: only repository admins create, move, or delete `v*` tags;
+- branch ruleset on `main`: changes only through pull requests with green checks, no
+  force pushes, no deletion;
+- environment `npm-publish`: deployments only from `v*` tags, required reviewers are the
+  maintainers, the person who started the run cannot approve it;
+- npm: the trusted publisher of `warded` is `wardedauth/warded`, workflow `release.yml`,
+  environment `npm-publish`; publishing requires two-factor authentication and refuses
+  tokens.
+
 ## 4. Core security invariants
 
-These must hold in every release. Each needs at least one test that tries to break it.
+These must hold in every release. Each needs at least one test that tries to break it;
+for 13 to 15 the evidence is the workflow file and the settings in section 3.
 
 1. Stored session, reset and verification tokens are only ever stored **hashed**.
 2. Tokens are generated with Web Crypto (`crypto.getRandomValues`), at least 128 bits.
@@ -58,6 +90,15 @@ These must hold in every release. Each needs at least one test that tries to bre
 9. Rate limiting is on by default for credential and token endpoints.
 10. Plugins cannot disable core invariants or read raw secrets.
 11. Logs never contain passwords, tokens or full secrets.
+12. Only an annotated tag on `main`, signed by a key in `.github/allowed_signers` on
+    `main` and equal to `v` plus the package version, starts a build for publishing
+    (`scripts/verify-release-tag.sh`, attack tests in `scripts/test/`).
+13. Code from dependencies and development tools never runs with the publishing
+    credential: only the publish job holds the OIDC token, and it installs nothing.
+14. The tarball that is published is the one that was built and tested; its SHA-256 is
+    checked before publishing.
+15. No release is published without the approval of a maintainer other than the person
+    who started it.
 
 ## 5. Open questions
 

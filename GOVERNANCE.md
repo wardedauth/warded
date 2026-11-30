@@ -38,9 +38,19 @@ that no single person or company can stall or capture it.
   never from a laptop and never with an npm token.
 - A release starts from a tag `vX.Y.Z` on `main` that a maintainer signs with their own
   key. The workflow verifies the signature against
-  [`.github/allowed_signers`](.github/allowed_signers) before it builds anything.
+  [`.github/allowed_signers`](.github/allowed_signers) on `main` before it installs
+  anything, builds without the publishing credential, and publishes exactly the tarball
+  it built.
 - **Two-person rule:** publishing waits in the protected environment `npm-publish` until
   a second maintainer approves; the person who started the release cannot approve it.
+- **Before approving**, the second maintainer checks that the release tag is on `main`,
+  that the run's commit is the tagged commit, and that the build job's tag check passed.
+  The workflow runs from the tagged commit, so this check and the settings below are
+  what stop a changed copy of the workflow.
+- **Required settings**, listed in the [threat model](docs/security/threat-model.md)
+  (section 3, Build and release): the tag ruleset for `v*`, the branch ruleset on `main`,
+  the rules of the environment `npm-publish`, and the npm trusted publisher. A change to
+  any of them needs the agreement of all maintainers.
 - Versions follow the [stability policy](docs/DECISIONS/0004-stability-policy.md).
 
 ## Security
