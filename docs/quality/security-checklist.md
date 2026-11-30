@@ -1,0 +1,298 @@
+# Security checklist
+
+This checklist is mandatory for every change that touches authentication, sessions, tokens,
+permissions, cryptography, storage, plugins, or dependencies. It is used by every reviewer, human or
+automated.
+
+Each section has a category slug (used in review findings), the questions to answer, red flags to
+look for in code, and the attack tests that must exist. A security check without an attack test
+does not pass review, even if the code looks right.
+
+Most items come from real advisories in comparable libraries (Better Auth, Auth.js) in 2025–2026.
+
+---
+
+## 1. Access control — `access-control`
+
+The most common failure class: a check that is missing, not a check that is wrong.
+
+**Questions**
+
+- Does the endpoint check *who* may do this, not only *whether* someone is signed in?
+- Is ownership of every resource checked in the same query that reads or changes it
+  (user, organization, tenant)?
+- Is the role checked against a fixed set of values, never free text?
+- Can a user raise their own privileges, or grant someone else a role higher than their own?
+- Can a member of one organization read or change data of another organization?
+- Do admin and impersonation features check the admin's own scope?
+
+**Red flags**
+
+```ts
+// Ownership not checked: any signed-in user can delete any passkey
+await store.deletePasskey({ id: body.id })
+
+// Role compared as free text: "owner " (trailing space) passes other checks
+if (body.role !== "owner") { ... }
+```
+
+- A storage call that takes an ID from the request and no `userId` / `organizationId`.
+- Role or permission strings built from input without normalization and an allowlist.
+- A check in the client or in a hook that the endpoint itself does not repeat.
+
+**Required attack tests**
+
+- Another user gets 403 (or 404) for the same request.
+- A member of another organization gets 403.
+- A user cannot assign a role above their own.
+
+---
+
+## 2. Identity and account linking — `identity`
+
+**Questions**
+
+- Is only verified identity trusted? Is the provider's `email_verified` checked before linking?
+- Is linking a social or SSO login to an existing account off by default, and does it require both
+  sides to be verified?
+- Pre-account hijacking: if an attacker registered the email first (unverified, with a password),
+  does a later magic-link, OTP, or OAuth sign-in by the real owner remove or lock the attacker's
+  credentials?
+- Can a phone number or email be claimed before it is verified?
+- For SSO domains: is domain ownership proven before users of that domain are routed or joined?
+
+**Red flags**
+
+- `if (profile.email) linkAccount(...)` without a verification check.
+- Account lookup by email followed by sign-in, with no check of how that account was created.
+
+**Required attack tests**
+
+- OAuth profile with `email_verified: false` does not link to an existing account.
+- Attacker-registered unverified account loses its password after the real owner verifies.
+
+---
+
+## 3. Tokens (reset links, magic links, OTP codes, state, codes) — `tokens`
+
+**Questions**
+
+- Generated with `crypto.getRandomValues`, at least 128 bits of entropy (OTP codes excepted, see
+  rate limiting)?
+- Stored only as a hash (e.g. SHA-256), never in plain text?
+- Does every token carry a fixed purpose, and is it accepted only for that purpose?
+- Is expiry checked on the server?
+- Is it single-use, consumed atomically (see `concurrency`)?
+- Is it bound to the account *and* to the state it was issued for (e.g. the email address at issue
+  time)? Does changing that state invalidate it?
+- Are OAuth `state`, PKCE verifier, and nonce bound to the browser session and checked?
+
+**Red flags**
+
+```ts
+const token = Math.random().toString(36)          // predictable
+await store.saveToken({ value: token })           // stored in plain text
+const t = await store.findToken(input)            // no purpose check
+```
+
+- One shared token table or helper used for several flows with no `purpose` field.
+- An encrypted or signed payload accepted from the client without checking who issued it.
+
+**Required attack tests**
+
+- Token of purpose A is rejected for purpose B.
+- Expired token is rejected.
+- Second use of the same token is rejected.
+- Token issued for an old email address is rejected after the address changes.
+
+---
+
+## 4. Sessions and cookies — `sessions`
+
+**Questions**
+
+- Is a new session ID issued after sign-in and after any privilege change?
+- Does revocation take effect immediately, including with any cache or secondary storage?
+- Are security decisions (2FA status, revocation, role) ever read from a cache or a cookie?
+- After password change or 2FA enrolment, are other sessions handled as documented?
+- Cookie attributes: `HttpOnly`, `Secure`, `SameSite=Lax` (or stricter), `__Host-` prefix,
+  `Path=/`, no `Domain`?
+- Does user deletion remove all sessions everywhere?
+
+**Red flags**
+
+- A cookie cache or session cache consulted before checking revocation or 2FA.
+- A function that reports success when the cache eviction or delete failed.
+
+**Required attack tests**
+
+- Revoked session is rejected on the next request, with every cache option enabled.
+- Session created before 2FA enrolment cannot skip the 2FA step.
+- Deleted user's sessions stop working immediately.
+
+---
+
+## 5. Concurrency — `concurrency`
+
+**Questions**
+
+- Is there a read-check-write sequence in separate steps?
+- Are attempt counters, single-use tokens, authorization codes, and refresh-token rotation updated
+  atomically?
+- Is uniqueness enforced by a database constraint, not only in code?
+- Do multi-step changes run in a transaction where the database supports it?
+
+**Red flags**
+
+```ts
+const otp = await store.findOtp(email)
+if (otp.attempts < 5) await store.updateOtp(email, { attempts: otp.attempts + 1 })
+// 20 parallel requests all read attempts = 0
+```
+
+**Fix pattern:** one conditional write (`UPDATE … SET attempts = attempts + 1 WHERE … AND
+attempts < 5`), or delete-and-return in one statement for single-use values.
+
+**Required attack tests**
+
+- 20 parallel requests with the same token, code, or refresh token: exactly one succeeds.
+- 20 parallel wrong OTP guesses: the attempt limit still holds.
+
+---
+
+## 6. Input handling — `input`
+
+**Questions**
+
+- Is every identifier normalized before comparison or lookup?
+  - Email: trim, lowercase, Unicode NFKC; reject look-alike characters for `@`.
+  - Paths: collapse repeated slashes and resolve `.`/`..` before route, disabled-path, and
+    rate-limit checks.
+  - IP addresses for rate limiting: canonical form; IPv6 grouped by /64.
+- Redirect and callback URLs: exact match against an allowlist (scheme, host, port, path); never
+  `startsWith`; reject `javascript:` and `data:`.
+- URLs the server fetches (OIDC discovery, SSO metadata, webhooks): block private, loopback, and
+  link-local addresses (SSRF), after DNS resolution and on every redirect.
+- Is input validated at every trust boundary with a schema, including query strings?
+
+**Required attack tests**
+
+- `USER@Example.com` and a Unicode look-alike both map to the same or a rejected identity.
+- `//sign-in` is rate-limited like `/sign-in`.
+- Rotating IPv6 addresses within one /64 does not bypass rate limits.
+- `javascript:` and look-alike hosts are rejected as redirect URIs.
+- Server-side fetch to `127.0.0.1`, `169.254.169.254`, and private ranges is refused.
+
+---
+
+## 7. Fail closed — `fail-closed`
+
+**Questions**
+
+- Does every check deny access when it throws, times out, or returns something unexpected?
+- Is every async check awaited?
+- Does a function report success only when the effect actually happened?
+- Is a veto from a hook honored and reported as failure?
+
+**Red flags**
+
+```ts
+if (verifyPassword(input, hash)) { ... }   // missing await: a Promise is always truthy
+try { await check2FA(user) } catch {}      // error swallowed, flow continues
+return { success: true }                   // after a delete that may have been skipped
+```
+
+**Required attack tests**
+
+- Storage error during a check results in denial, not success.
+- Hook veto results in a failure response and no side effects.
+
+---
+
+## 8. Cryptography and comparisons — `crypto`
+
+**Questions**
+
+- Only Web Crypto and audited libraries; no custom cryptography?
+- Secrets (tokens, MACs, hashes) compared in constant time, never with `===`?
+- Passwords hashed with Argon2id (≥ 19 MiB, t=2, p=1) or scrypt (N=2^17, r=8, p=1); legacy hashes
+  re-hashed on next successful sign-in?
+- JWTs: algorithm pinned on verify, `none` rejected, `exp`, `nbf`, `iss`, `aud` checked; key
+  rotation by `kid`?
+- PKCE: `S256` only; `plain` rejected?
+- OIDC: `nonce` checked; ID token signature verified with the provider's keys?
+- Encryption keys separated by purpose (one key per use)?
+
+**Required attack tests**
+
+- JWT with `alg: none` or a different algorithm is rejected.
+- PKCE `plain` is rejected.
+- Token signed for another audience is rejected.
+
+---
+
+## 9. Logging and error messages — `logging`
+
+**Questions**
+
+- Do logs, errors, and telemetry exclude passwords, tokens, cookies, codes, and full request
+  bodies?
+- Do sign-in and reset responses avoid revealing whether an account exists?
+- Are security events (sign-in, failure, password change, role change, revocation) recorded as
+  audit events without unnecessary personal data?
+
+---
+
+## 10. Defaults and configuration — `defaults`
+
+**Questions**
+
+- Is the default the secure option? Do insecure options exist at all, or are they behind an
+  explicit, loudly named flag?
+- Does a missing or misconfigured value (base URL, trusted origins, secret) fail at startup rather
+  than at runtime?
+- Is CSRF protection (origin check) applied to every state-changing endpoint, including
+  anonymous ones?
+- Are CORS rules for auth endpoints limited to configured origins?
+
+---
+
+## 11. Plugins and boundaries — `plugins`
+
+**Questions**
+
+- Does the plugin use only its own namespaced tables and the typed hooks?
+- Can the plugin bypass core access-control or tenant checks?
+- Does a plugin endpoint repeat the session and permission checks itself?
+- Does the plugin declare the core version range it supports?
+
+---
+
+## 12. Stability (security-relevant part) — `stability`
+
+**Questions**
+
+- Does the change alter a public export, type, return value, error code, or option default?
+  If yes, it is a breaking change and needs a major version.
+- Does it change the database schema? Only allowed in a major version, with a migration and an
+  upgrade test against existing data.
+- Can users roll back safely if the update fails?
+
+---
+
+## 13. Dependencies and supply chain — `supply-chain`
+
+**Questions**
+
+- Is a new dependency needed at all? Who maintains it, how active is it, does it have install
+  scripts?
+- Is the lockfile diff reviewed, not skipped?
+- Are versions pinned? Does any new code run at install time?
+- Do CI and release workflows keep minimal permissions and a narrow OIDC publishing scope?
+
+---
+
+## 14. Tests — `tests`
+
+For every check in sections 1–8, at least one test reproduces the attack, not only the success
+case. Missing attack tests are a finding of at least `important`.

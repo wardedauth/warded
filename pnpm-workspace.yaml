@@ -1,0 +1,23 @@
+packages:
+  - packages/*
+
+# Dependency safety. Do not loosen these settings without a written reason in
+# the pull request. Settings reference: https://pnpm.io/settings
+
+# Refuse versions published less than 3 days ago (minutes), so a compromised or
+# withdrawn release has time to be noticed. A fresh security fix needs a
+# reviewed entry in minimumReleaseAgeExclude.
+minimumReleaseAge: 4320
+
+# Refuse a version whose publish trust evidence (trusted publisher, provenance)
+# is weaker than that of an earlier version. Exceptions, each checked by hand,
+# go to trustPolicyExclude as name@version.
+trustPolicy: no-downgrade
+
+# Transitive dependencies may not come from git URLs or tarballs.
+blockExoticSubdeps: true
+
+# Dependency install scripts do not run unless allowed here after review. The
+# install fails on an undecided one instead of skipping it silently.
+strictDepBuilds: true
+allowBuilds: {}

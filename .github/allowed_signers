@@ -1,0 +1,5 @@
+# Keys that may sign release tags (git tag -s), in the format of ssh-keygen(1)
+# ALLOWED SIGNERS: <principal> namespaces="git" <key type> <public key>
+# The release workflow reads this file from main. Changing it needs a pull
+# request reviewed by a maintainer.
+64831402+skraus2@users.noreply.github.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHGsyjh/m0yz/TOkvbxo5FBAcjI5SqZc6N1S/18Ht019

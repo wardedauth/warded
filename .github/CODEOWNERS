@@ -1,0 +1,14 @@
+# Code owners are asked to review every change to these paths. The team
+# "maintainers" of the wardedauth organization lists the maintainers in
+# GOVERNANCE.md.
+
+*                       @wardedauth/maintainers
+
+# Security-critical areas: always reviewed by a code owner.
+/packages/*/src/        @wardedauth/maintainers
+/.github/               @wardedauth/maintainers
+/pnpm-workspace.yaml    @wardedauth/maintainers
+/pnpm-lock.yaml         @wardedauth/maintainers
+/SECURITY.md            @wardedauth/maintainers
+/docs/quality/          @wardedauth/maintainers
+/docs/security/         @wardedauth/maintainers

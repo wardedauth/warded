@@ -1,0 +1,101 @@
+# Publishes the packages to npm when a GitHub release is published.
+#
+# - npm trusted publishing (OIDC): there is no npm token anywhere in this
+#   repository, and npm adds provenance on its own.
+# - The release tag must be an annotated tag on main, signed by a key listed in
+#   .github/allowed_signers on main. Nothing is built before that check passes.
+# - The environment "npm-publish" holds the job until a maintainer approves it.
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify the signed release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "not a release tag: $TAG" >&2; exit 1 ;;
+          esac
+          # The tag object as it is on GitHub, and main as the trusted reference.
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          if [ "$(git cat-file -t "refs/tags/$TAG")" != tag ]; then
+            echo "$TAG is a lightweight tag; a release needs a signed, annotated tag" >&2
+            exit 1
+          fi
+          # The signers come from main, not from the tagged commit.
+          git show origin/main:.github/allowed_signers >"$RUNNER_TEMP/allowed_signers"
+          git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" verify-tag "refs/tags/$TAG"
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "$TAG points to $commit, which is not on main" >&2
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" != "$commit" ]; then
+            echo "the checkout is not the tagged commit" >&2
+            exit 1
+          fi
+
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No registry-url on purpose: it would set NODE_AUTH_TOKEN and get in the
+      # way of the OIDC exchange.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+      - name: Check that the tag matches the package version
+        working-directory: packages/warded
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "$TAG" ]; then
+            echo "tag $TAG does not match package version ${version}" >&2
+            exit 1
+          fi
+
+      - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
+        run: |
+          need=11.5.1
+          have="$(npm --version)"
+          if [ "$(printf '%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
+            echo "npm $have is too old for trusted publishing (needs $need)" >&2
+            exit 1
+          fi
+
+      - name: Publish to npm
+        working-directory: packages/warded
+        run: npm publish --access public

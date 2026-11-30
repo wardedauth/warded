@@ -1,0 +1,28 @@
+# Weekly version updates. Minor and patch updates are grouped into one pull
+# request per ecosystem; major updates arrive one by one. New releases wait
+# 7 days (majors 30) before they are proposed, so a compromised or withdrawn
+# release, or an early bug in a new major, has time to be noticed (security
+# updates do not wait).
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 30 }
+    commit-message: { prefix: build, include: scope }
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Keeps the commit SHAs of the pinned actions current.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7, semver-major-days: 30 }
+    commit-message: { prefix: ci, include: scope }
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

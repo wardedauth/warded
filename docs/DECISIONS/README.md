@@ -1,0 +1,12 @@
+# Decisions
+
+Architecture Decision Records, as described in [ADR 0001](0001-record-architecture-decisions.md).
+New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md).
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | accepted |
+| [0002](0002-web-standards-runtime.md) | Build on web standards only | accepted |
+| [0003](0003-database-sessions.md) | Database sessions with hashed tokens | accepted |
+| [0004](0004-stability-policy.md) | Stability policy | accepted |
+| [0005](0005-lint-with-oxlint.md) | Lint with oxlint | accepted |
