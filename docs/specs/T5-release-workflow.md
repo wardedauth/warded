@@ -1,6 +1,7 @@
 # T5 — Release workflow with signed tags and npm trusted publishing
 
-Status: draft
+Status: accepted (2026-12-01, Simon Kraus, relayed: accepted, with the recommended option
+for each open question)
 
 ## Goal
 
@@ -87,8 +88,7 @@ writes to the run's summary page every commit in the full history of `MAIN_REF` 
 changed one of the release files, with hash, date, author, and subject, so the approver
 can confirm that all maintainers agreed to each. The release files are
 `.github/allowed_signers`, `.github/workflows/release.yml`, and every file the release
-scripts run: `scripts/verify-release-*` and `scripts/list-release-changes.*`; this follows the recommendation of Q6 and narrows to
-the signer file alone if Simon picks option C. No tag, release, or other ref decides
+scripts run: `scripts/verify-release-*` and `scripts/list-release-changes.*` (Q6, ADR 0008). No tag, release, or other ref decides
 where the list starts. The script fails closed: it exits 1 when the repository is a
 shallow clone or `MAIN_REF` does not exist, so the check job fetches the full history of
 `main`. It is a script with attack tests, not inline shell.
@@ -151,7 +151,7 @@ changes:
 - AC-5: The tarball check refuses, with exit 1 and a reason: another version or name in the file name or the manifest; an entry outside `package/`, also one whose path comes from the ustar `prefix` field; a second manifest, also one behind a lone zero block; any non-zero byte after the end-of-archive marker; a pax (`x`, `g`) or GNU (`L`, `K`) extension header; a symbolic or hard link entry; an empty, `.`, or `..` segment; a missing or invalid manifest; any further file or a symbolic link in the directory; a hash mismatch; a tag that is not `vX.Y.Z`.
 - AC-6: `scripts/list-release-changes.sh MAIN_REF` prints every commit in the history of `MAIN_REF` that changed a release file; an extra `v*` tag, signed or not, on any commit does not remove an entry; it exits 1 in a shallow clone and when `MAIN_REF` does not exist.
 - AC-7: `release.yml` starts only on a published release; the tag name reaches steps only through an environment variable, quoted, with no `${{ }}` inside a `run:` block, and no actions cache is used; every job checks out `github.sha` and fetches the tag and `main` fresh with enough history for the tag check; the check and build jobs run the tag check before any install and have no `id-token` permission; the check job fetches the full history of `main` for the listing; only the publish job has `id-token: write`, runs in the environment `npm-publish`, installs nothing, uses only GitHub-owned actions pinned to commit SHAs, runs the tag check again after the approval and then the tarball check, and publishes the checked tarball with `--ignore-scripts` and no npm token. (manual)
-- AC-8: `.github/allowed_signers` lists exactly the keys Simon approves (Q2) in the format of ssh-keygen ALLOWED SIGNERS with `namespaces="git"`. (manual)
+- AC-8: `.github/allowed_signers` lists exactly the keys Simon approves (Q2: his key, once he confirms it is current) in the format of ssh-keygen ALLOWED SIGNERS with `namespaces="git"`. (manual)
 - AC-9: `GOVERNANCE.md` (Releases) describes in the present tense how a release is started and approved, the approver's checks including the history on GitHub, the two-person rule, and the settings a release depends on; `.github/CODEOWNERS` lists `/scripts/`. (manual)
 - AC-10: The threat model (section 3, Build and release) has the release diagram, the trust assumptions (including that the package contents are trusted to the build job's frozen lockfile), the settings the release depends on, the remaining risk that a repository admin can change those settings (the change is in the audit log, and the approver's runbook checks them), and the invariants for the release path; its open question on required review on `main` reflects Q1; nothing in it still says the release path is only planned. (manual)
 - AC-11: `pnpm test`, `pnpm typecheck`, and `pnpm lint` cover the release scripts' tests, and CI runs them on every supported Node.js line. (manual)
@@ -218,10 +218,12 @@ fails and the jobs after it do not run. A missing tool (git with SSH signing, `j
 - The npm that ships with the Node.js line in `.nvmrc` is at least 11.5.1; the publish
   job checks it anyway.
 
-## Open questions (class C, for Simon)
+## Decisions (class C)
 
-Each needs Simon's decision before the slice that depends on it starts. Recommendations
-are marked.
+Simon decided every question on 2026-12-01 (relayed) by taking the recommendation:
+Q1 B (ADR 0007); Q2 A now and B for keys added later, Q3 A, Q6 A (ADR 0008); Q4 A, Q5 A
+(ADR 0009). Still open: Simon confirms that his key from the draft is current (Q2). The
+briefs below are kept as the record of the options.
 
 **Q1 — Required review on `main` for the release root of trust.**
 Decision: does the branch ruleset require an approving review before release-critical
