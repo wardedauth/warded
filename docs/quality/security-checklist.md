@@ -295,8 +295,11 @@ return { success: true }                   // after a delete that may have been 
 - Does every check read its trusted input from `main` or the release event, never from the
   tagged commit or from an earlier job's output alone?
 - Does the tag check accept only SSH signatures, detected the way git detects the format?
-- Does the tarball check read every entry npm's parser reads (zero blocks, data after the end,
-  pax headers), on every host the check runs on?
+- Does the tarball check refuse every archive form beyond plain ustar files and directories (zero
+  blocks, data after the end, pax and GNU headers, links), the same on every host?
+- Does the publish job check the tag again after the approval, and does every listing or check
+  fail on a shallow clone or a missing ref?
+- Does outside input (the tag name) reach `run:` steps only through quoted environment variables?
 - Can any ref an attacker can create (an extra tag, a branch) shorten what the approver sees?
 - Does anything but the publish job get `id-token: write`, and does the publish job install or
   run anything beyond GitHub-owned actions pinned to a SHA and the checks?
@@ -306,8 +309,10 @@ return { success: true }                   // after a delete that may have been 
 - Tags that are lightweight, unsigned, signed with OpenPGP or X.509, signed by a key that only a
   branch adds, not on `main`, or not equal to the package version are refused.
 - A tarball with a second manifest (outside `package/`, duplicated, behind a lone zero block,
-  renamed by a pax header), another name or version, or an extra file in the handover is refused.
-- An extra `v*` tag does not remove an entry from the signer-change listing.
+  hidden by a pax or GNU header), a link entry, another name or version, or an extra file in the
+  handover is refused.
+- An extra `v*` tag does not remove an entry from the release-change listing; a shallow clone
+  makes it fail.
 
 ---
 
