@@ -1,6 +1,6 @@
 # Weekly version updates. Minor and patch updates are grouped into one pull
 # request per ecosystem; major updates arrive one by one. New releases wait
-# 7 days (majors 30) before they are proposed, so a compromised or withdrawn
+# 7 days (npm majors 30) before they are proposed, so a compromised or withdrawn
 # release, or an early bug in a new major, has time to be noticed (security
 # updates do not wait).
 version: 2
@@ -17,10 +17,11 @@ updates:
         update-types: [minor, patch]
 
   # Keeps the commit SHAs of the pinned actions current.
+  # github-actions supports only default-days in cooldown.
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: weekly, day: monday }
-    cooldown: { default-days: 7, semver-major-days: 30 }
+    cooldown: { default-days: 7 }
     commit-message: { prefix: ci, include: scope }
     groups:
       actions:
