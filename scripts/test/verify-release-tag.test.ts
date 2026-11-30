@@ -175,6 +175,28 @@ describe("verify-release-tag", () => {
     expect(result.stderr).toContain("does not match the package version 1.2.3");
   });
 
+  it("refuses when main has no allowed_signers", () => {
+    const repo = newRepo();
+    git(repo, "rm", "-q", ".github/allowed_signers");
+    git(repo, "commit", "-q", "-m", "drop the signers");
+    signedTag(repo, "v1.2.3", trustedKey);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no .github/allowed_signers on main");
+  });
+
+  it("refuses when the main ref does not exist", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const run = spawnSync("bash", [script, "v1.2.3", "origin/missing"], {
+      cwd: repo,
+      env: { ...gitEnv, TMPDIR: work },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("no .github/allowed_signers on origin/missing");
+  });
+
   it("refuses a ref that points to a signed tag object of another name", () => {
     const repo = newRepo();
     signedTag(repo, "v1.2.3", trustedKey);

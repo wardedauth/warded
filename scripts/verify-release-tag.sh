@@ -6,7 +6,8 @@
 # otherwise exit 1 with the reason on stderr. The checks, in order:
 #   - TAG is vMAJOR.MINOR.PATCH,
 #   - refs/tags/TAG is an annotated tag whose tag object carries the same name,
-#   - it is signed by a key in .github/allowed_signers as it is on MAIN_REF,
+#   - it carries an SSH signature by a key in .github/allowed_signers as it is
+#     on MAIN_REF,
 #   - it points to a commit on MAIN_REF, and that commit is checked out,
 #   - the version in packages/warded/package.json of that commit is TAG
 #     without the leading v.
@@ -34,7 +35,12 @@ signers="$(mktemp "${TMPDIR:-/tmp}/allowed-signers.XXXXXX")"
 trap 'rm -f "$signers"' EXIT
 git show "$main:.github/allowed_signers" >"$signers" 2>/dev/null \
   || fail "no .github/allowed_signers on $main"
-if ! out="$(git -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$ref" 2>&1)"; then
+# Only SSH signatures count: OpenPGP and X.509 would be checked against the
+# runner's keyrings instead of allowed_signers.
+git cat-file tag "$ref" | grep -Fxq -- '-----BEGIN SSH SIGNATURE-----' \
+  || fail "$tag is not signed by a key in .github/allowed_signers on $main (no SSH signature)"
+if ! out="$(git -c gpg.openpgp.program=false -c gpg.x509.program=false \
+  -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$ref" 2>&1)"; then
   printf '%s\n' "$out" >&2
   fail "$tag is not signed by a key in .github/allowed_signers on $main"
 fi

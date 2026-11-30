@@ -3,12 +3,13 @@
 # - The release tag must be an annotated tag on main, signed by a key listed in
 #   .github/allowed_signers on main, and equal to v plus the package version
 #   (scripts/verify-release-tag.sh). Nothing is installed before that passes.
-# - The build job has no OIDC token: dependencies, tests, and the build run
-#   without any way to publish. It hands over the packed tarball and its hash.
+# - No job but "publish" has an OIDC token. "check" runs lint, typecheck, and
+#   tests; "build" only builds and packs, so less tooling touches the tarball.
 # - The publish job installs nothing from the repository. It waits in the
-#   environment "npm-publish" for a second maintainer, checks the hash, and
-#   publishes the tarball through npm trusted publishing (no npm token; npm
-#   adds provenance on its own).
+#   environment "npm-publish" for a second maintainer, checks that the tarball
+#   is warded at the version of the release tag (read from the event, not from
+#   the build job), checks the handover hash, and publishes through npm trusted
+#   publishing (no npm token; npm adds provenance on its own).
 #
 # This file runs from the tagged commit, so it cannot protect itself against a
 # changed copy on another commit. The repository settings in GOVERNANCE.md
@@ -27,7 +28,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify the signed release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # The tag object as it is on GitHub, and main as the trusted reference.
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" origin/main
+
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No registry-url on purpose: it would set NODE_AUTH_TOKEN.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
   build:
+    needs: check
     if: github.repository == 'wardedauth/warded'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -59,9 +94,6 @@ jobs:
           node-version-file: .nvmrc
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm build
 
       - name: Pack the package
@@ -99,13 +131,28 @@ jobs:
         with:
           node-version: 24
 
+      # The build job ran development tools, so its outputs are not trusted on
+      # their own: the name and version come from the tarball and the tag.
       - name: Check the tarball and the npm version
         env:
+          TAG: ${{ github.event.release.tag_name }}
           TARBALL: ${{ needs.build.outputs.tarball }}
           SHA256: ${{ needs.build.outputs.sha256 }}
         working-directory: ${{ runner.temp }}/dist
         run: |
+          [[ "$TARBALL" =~ ^warded-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.tgz$ ]] \
+            || { echo "unexpected tarball name: $TARBALL" >&2; exit 1; }
+          [ "$TARBALL" = "warded-${TAG#v}.tgz" ] \
+            || { echo "tarball $TARBALL does not belong to tag $TAG" >&2; exit 1; }
+          [ "$(find . -type f | wc -l)" -eq 1 ] || { echo "the artifact holds more than the tarball" >&2; exit 1; }
           echo "$SHA256  $TARBALL" | sha256sum --check --strict
+          manifest="$(tar -xzOf "$TARBALL" package/package.json)"
+          name="$(printf '%s' "$manifest" | jq -r .name)"
+          version="$(printf '%s' "$manifest" | jq -r .version)"
+          if [ "$name" != warded ] || [ "v$version" != "$TAG" ]; then
+            echo "the tarball holds $name@$version, the release is warded@${TAG#v}" >&2
+            exit 1
+          fi
           need=11.5.1
           have="$(npm --version)"
           if [ "$(printf '%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then

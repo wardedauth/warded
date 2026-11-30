@@ -56,11 +56,15 @@ Maintainer ──signed tag v*──▶  GitHub (main, tag ruleset, release)
                      OIDC token ──▶ npm trusted publishing ──▶ npm registry
 ```
 
-The root of trust for a release is `.github/allowed_signers` on `main`, changed only by
-a reviewed pull request. Dependencies, development tools, third-party actions, and
-anything on a branch other than `main` are untrusted. `release.yml` runs from the tagged
-commit, so its own checks cannot stop a changed copy of the file; the repository and npm
-settings below carry that part.
+The root of trust for a release is `.github/allowed_signers` on `main`, changed only
+through a pull request. The branch ruleset does not require an approving review yet, so
+a maintainer account can merge a new key on its own; the merge is public, and the second
+maintainer's approval of every release (invariant 15) is the check that remains.
+
+Dependencies, development tools, third-party actions, and anything on a branch other
+than `main` are untrusted. `release.yml` runs from the tagged commit, so its own checks
+cannot stop a changed copy of the file; the repository and npm settings below carry
+that part.
 
 Settings the release depends on (checked by a maintainer after every change to them):
 
@@ -94,9 +98,13 @@ for 13 to 15 the evidence is the workflow file and the settings in section 3.
     `main` and equal to `v` plus the package version, starts a build for publishing
     (`scripts/verify-release-tag.sh`, attack tests in `scripts/test/`).
 13. Code from dependencies and development tools never runs with the publishing
-    credential: only the publish job holds the OIDC token, and it installs nothing.
-14. The tarball that is published is the one that was built and tested; its SHA-256 is
-    checked before publishing.
+    credential: only the publish job holds the OIDC token, and it installs nothing from
+    the repository. It runs only GitHub-owned actions pinned to a commit SHA
+    (`actions/download-artifact`, `actions/setup-node`).
+14. The publish job publishes only a tarball named `warded-<version>.tgz` whose
+    `package.json` says `warded` at the version of the release tag, read from the release
+    event. The SHA-256 protects only the handover between the jobs; tests and the build
+    run in separate jobs, so less tooling touches the tarball.
 15. No release is published without the approval of a maintainer other than the person
     who started it.
 
@@ -105,3 +113,5 @@ for 13 to 15 the evidence is the workflow file and the settings in section 3.
 - [ ] Session storage defaults for edge runtimes without a database connection
 - [ ] Key rotation strategy for signing keys
 - [ ] Plugin permission model (capabilities vs. trust levels)
+- [ ] Require an approving review from a code owner on `main` (at least for
+      `.github/` and `scripts/`) once both maintainers review regularly
