@@ -55,8 +55,9 @@ become the commit on `main`**, so they matter more than the commits on your bran
 - Keep pull requests small and about one thing.
 - CI must be green: lint, typecheck, tests and build on Node 22, 24 and 26, the secret
   scan, and the dependency review.
-- A maintainer reviews every pull request. Changes to `packages/*/src`, workflows, or
-  `pnpm-workspace.yaml` need a code owner (see `.github/CODEOWNERS`).
+- A maintainer reviews pull requests from contributors. GitHub asks the code owners
+  (`.github/CODEOWNERS`) for a review; the branch rules do not require an approval yet
+  (see the open questions in the [threat model](docs/security/threat-model.md)).
 
 ## Issues
 

@@ -37,7 +37,9 @@ git show "$main:.github/allowed_signers" >"$signers" 2>/dev/null \
   || fail "no .github/allowed_signers on $main"
 # Only SSH signatures count: OpenPGP and X.509 would be checked against the
 # runner's keyrings instead of allowed_signers.
-git cat-file tag "$ref" | grep -Fxq -- '-----BEGIN SSH SIGNATURE-----' \
+# git takes the format from the last signature header, so that one must be SSH.
+last_header="$(git cat-file tag "$ref" | grep -E '^-----BEGIN [A-Z0-9 ]+-----$' | tail -n 1 || true)"
+[ "$last_header" = '-----BEGIN SSH SIGNATURE-----' ] \
   || fail "$tag is not signed by a key in .github/allowed_signers on $main (no SSH signature)"
 if ! out="$(git -c gpg.openpgp.program=false -c gpg.x509.program=false \
   -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$ref" 2>&1)"; then

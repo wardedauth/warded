@@ -70,6 +70,30 @@ function newRepo(): string {
   return repo;
 }
 
+// A tag object written by hand, so it can carry any signature block.
+function handTag(repo: string, name: string, message: string): void {
+  const commit = git(repo, "rev-parse", "HEAD");
+  const body = [
+    `object ${commit}`,
+    "type commit",
+    `tag ${name}`,
+    "tagger Test <test@example.invalid> 1767225600 +0000",
+    "",
+    message,
+  ].join("\n");
+  const object = execFileSync("git", ["mktag"], { cwd: repo, env: gitEnv, input: body, encoding: "utf8" }).trim();
+  git(repo, "update-ref", `refs/tags/${name}`, object);
+}
+
+const pgpBlock = [
+  "-----BEGIN PGP SIGNATURE-----",
+  "",
+  "iQEzBAABCAAdFiEEAAAAAAAAAAAAAAAAAAAAAAAAAAAFAmXtest=",
+  "=abcd",
+  "-----END PGP SIGNATURE-----",
+  "",
+].join("\n");
+
 function signedTag(repo: string, name: string, key: string, target = "HEAD"): void {
   git(repo, "-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", name, "-m", name, target);
 }
@@ -124,6 +148,22 @@ describe("verify-release-tag", () => {
     const result = check(repo, "v1.2.3");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("is not signed by a key");
+  });
+
+  it("refuses a tag with an OpenPGP signature", () => {
+    const repo = newRepo();
+    handTag(repo, "v1.2.3", `v1.2.3\n${pgpBlock}`);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no SSH signature");
+  });
+
+  it("refuses an SSH header in the message followed by an OpenPGP signature", () => {
+    const repo = newRepo();
+    handTag(repo, "v1.2.3", `v1.2.3\n-----BEGIN SSH SIGNATURE-----\n${pgpBlock}`);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no SSH signature");
   });
 
   it("refuses a tag signed by a key that main does not allow", () => {
