@@ -38,12 +38,17 @@ that no single person or company can stall or capture it.
   trusted publishing, never from a laptop and never with an npm token. The workflow, its
   checks, and the repository settings it depends on are planned in
   [issue #2](https://github.com/wardedauth/warded/issues/2). Until it is merged, no
-  release is published from this repository; the `warded` name on npm is reserved by a
-  placeholder.
+  release is published from this repository. The one exception is a placeholder
+  `warded@0.0.1` without any code, which a maintainer publishes once by hand, with
+  two-factor authentication, to reserve the name.
 - A release will start from a tag `vX.Y.Z` on `main` that a maintainer signs with their
   own key.
-- **Two-person rule:** publishing waits until a second maintainer approves; the person
-  who started the release cannot approve it.
+- **Two-person rule:** once the release workflow from issue #2 is merged, publishing will
+  wait until a second maintainer approves; the person who started the release will not
+  be able to approve it.
+- **npm account:** only the maintainers listed above own the package `warded` and the
+  scope `@warded`, and publishing requires two-factor authentication and refuses tokens
+  (see the [threat model](docs/security/threat-model.md), section 3).
 - Versions follow the [stability policy](docs/DECISIONS/0004-stability-policy.md).
 
 ## Security

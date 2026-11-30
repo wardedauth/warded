@@ -50,6 +50,16 @@ with the release workflow in [issue #2](https://github.com/wardedauth/warded/iss
 its diagram, the settings it depends on, and its invariants are added here with that
 change. Until then no release is published from this repository.
 
+Until then, and after it, the npm side holds these settings, checked by a maintainer
+after every change to them and to the list of maintainers:
+
+- the package `warded` and the scope `@warded` are owned only by the maintainers in
+  `GOVERNANCE.md`, each with two-factor authentication;
+- publishing access for `warded` is "Require two-factor authentication and disallow
+  tokens", so a leaked token cannot publish;
+- the only manual publish is the placeholder `warded@0.0.1`, without code, that
+  reserves the name; until it exists, someone else could register `warded`.
+
 CI on pull requests runs untrusted code (dependencies, development tools, the change
 itself) with read-only permissions and no secrets.
 
@@ -76,4 +86,5 @@ These must hold in every release. Each needs at least one test that tries to bre
 - [ ] Key rotation strategy for signing keys
 - [ ] Plugin permission model (capabilities vs. trust levels)
 - [ ] Require an approving review from a code owner on `main` (at least for
-      `.github/`) once both maintainers review regularly
+      `.github/`) once both maintainers review regularly. This is a precondition for
+      merging the release workflow (issue #2): its root of trust is a file on `main`.
