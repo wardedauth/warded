@@ -10,3 +10,4 @@ New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md)
 | [0003](0003-database-sessions.md) | Database sessions with hashed tokens | accepted |
 | [0004](0004-stability-policy.md) | Stability policy | accepted |
 | [0005](0005-lint-with-oxlint.md) | Lint with oxlint | accepted |
+| [0006](0006-core-package-name.md) | Publish the core package as @warded/core | accepted |

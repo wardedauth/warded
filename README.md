@@ -4,7 +4,7 @@
 
 > [!WARNING]
 > Warded is in early development. There is no usable release yet, and nothing here is
-> ready for production. The `warded` package on npm only reserves the name.
+> ready for production. The `@warded/core` package on npm only reserves the name.
 
 ## Why Warded
 
