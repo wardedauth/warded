@@ -36,6 +36,8 @@ stays in `packages/warded`.
 ## Consequences
 
 - Users install `@warded/core`; plugins and adapters keep the `@warded/` prefix.
-- The unscoped name `warded` is not used. npm's similarity check keeps it from being
-  registered by others as well.
+- The unscoped name `warded` is not ours. npm's similarity check refused it today, but
+  the project does not control that check, so it may not keep others from registering
+  the name later. The README and the package README say that `@warded/core` is the only
+  official name, and the maintainers watch the unscoped name.
 - Documents that name the package refer to `@warded/core` and the scope `@warded`.

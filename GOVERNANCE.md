@@ -52,8 +52,9 @@ that no single person or company can stall or capture it.
   be able to approve it.
 - **npm account:** the npm organization `warded` owns the scope `@warded` and every
   package in it, starting with `@warded/core` ([ADR 0006](docs/DECISIONS/0006-core-package-name.md)).
-  Only the maintainers listed above are its owners, and publishing requires two-factor
-  authentication and refuses tokens
+  Its members are only the maintainers listed above, every member uses two-factor
+  authentication, and every `@warded/*` package requires two-factor authentication and
+  refuses tokens for publishing
   (see the [threat model](docs/security/threat-model.md), section 3).
 - Versions follow the [stability policy](docs/DECISIONS/0004-stability-policy.md).
 

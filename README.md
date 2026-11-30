@@ -5,6 +5,9 @@
 > [!WARNING]
 > Warded is in early development. There is no usable release yet, and nothing here is
 > ready for production. The `@warded/core` package on npm only reserves the name.
+>
+> The only official npm name is `@warded/core`, with plugins under `@warded/*`. The
+> unscoped `warded` on npm is not part of this project.
 
 ## Why Warded
 

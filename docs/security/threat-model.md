@@ -54,10 +54,13 @@ Until then, and after it, the npm side holds these settings, checked by a mainta
 after every change to them and to the list of maintainers:
 
 - the npm organization `warded` owns the scope `@warded` and its packages, starting with
-  `@warded/core` (ADR 0006); its owners are only the maintainers in `GOVERNANCE.md`, each
-  with two-factor authentication;
-- publishing access for `@warded/core` is "Require two-factor authentication and
-  disallow tokens", so a leaked token cannot publish;
+  `@warded/core` (ADR 0006); its members, in every role and every team, are only the
+  maintainers in `GOVERNANCE.md`, and the organization requires two-factor
+  authentication for every member;
+- no team grants write access to packages on its own, so a member who is not an owner
+  cannot publish a new package in the scope;
+- every `@warded/*` package has publishing access "Require two-factor authentication and
+  disallow tokens", set right after its first publish, so a leaked token cannot publish;
 - the only manual publish is `@warded/core` (`packages/warded`) at `0.0.1`, which exports
   only `VERSION` and `status`, built from a fresh clone of `main` and published once by a
   maintainer to reserve the name (`GOVERNANCE.md`, Releases); the publishing setting

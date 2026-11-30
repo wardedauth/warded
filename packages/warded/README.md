@@ -6,7 +6,7 @@
 > that reserves the package name. It contains no authentication API.
 
 This is the core package of Warded. Plugins and adapters will be published under the
-same scope, `@warded/*`.
+same scope, `@warded/*`. The unscoped `warded` on npm is not part of this project.
 
 Follow the project on GitHub: https://github.com/wardedauth/warded
 
