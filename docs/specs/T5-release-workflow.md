@@ -32,6 +32,12 @@ the reason in the log, and nothing after it runs.
    that npm is at least 11.5.1, and publishes that tarball with `--ignore-scripts`
    through npm trusted publishing. No npm token exists in the run; npm adds provenance.
 
+**Checkout.** Every job checks out the commit of the release event (`github.sha`), never
+the tag by name, and fetches `refs/tags/TAG` and `main` fresh, with enough history for
+the ancestry test; the tag check then compares the freshly fetched tag against that
+checked-out commit. A tag moved after the release was published therefore fails the
+check in whichever job runs after the move.
+
 **Outside input in the workflow.** The tag name comes from whoever published the release
 and may be any ref name git allows. It reaches steps only through an environment
 variable and is always quoted; no `${{ }}` expression appears inside a `run:` block. The
@@ -70,7 +76,9 @@ may be published only when:
 
 The check reads the archive with Node.js built-ins (`zlib` and its own header parser) or
 tools that are already on the runner; it adds no dependency, because the publish job
-installs nothing. It does not judge the package contents: a compromised development
+installs nothing. A parser in Node.js lives inline in the script or in a plain
+JavaScript file named `scripts/verify-release-tarball.*` that runs without a build step
+(no TypeScript), so it is one of the release files. It does not judge the package contents: a compromised development
 tool in the build job could change `dist/` without being caught here. The contents are
 trusted to the frozen lockfile of the build job, and the threat model says so.
 
@@ -78,15 +86,15 @@ trusted to the frozen lockfile of the build job, and the threat model says so.
 writes to the run's summary page every commit in the full history of `MAIN_REF` that
 changed one of the release files, with hash, date, author, and subject, so the approver
 can confirm that all maintainers agreed to each. The release files are
-`.github/allowed_signers`, `.github/workflows/release.yml`, and the release scripts
-(`scripts/verify-release-tag.sh`, `scripts/verify-release-tarball.sh`,
-`scripts/list-release-changes.sh`); this follows the recommendation of Q6 and narrows to
+`.github/allowed_signers`, `.github/workflows/release.yml`, and every file the release
+scripts run: `scripts/verify-release-*` and `scripts/list-release-changes.*`; this follows the recommendation of Q6 and narrows to
 the signer file alone if Simon picks option C. No tag, release, or other ref decides
 where the list starts. The script fails closed: it exits 1 when the repository is a
 shallow clone or `MAIN_REF` does not exist, so the check job fetches the full history of
 `main`. It is a script with attack tests, not inline shell.
 
-**Approver.** Before approving, the second maintainer checks, on GitHub and not only on
+**Approver.** The approver is never the person who signed the tag. Before approving, the
+second maintainer checks, on GitHub and not only on
 the run's summary page: the tag is on `main`, the run's commit is the tagged commit, the
 tag check passed, every change to `.github/allowed_signers` and to the release files
 (`release.yml`, the release scripts) since the last release was agreed by all
@@ -142,12 +150,12 @@ changes:
 - AC-4: The tarball check accepts a directory holding only `warded-core-<version>.tgz` with the handed-over SHA-256 and a single manifest naming `@warded/core` at the version of the tag.
 - AC-5: The tarball check refuses, with exit 1 and a reason: another version or name in the file name or the manifest; an entry outside `package/`, also one whose path comes from the ustar `prefix` field; a second manifest, also one behind a lone zero block; any non-zero byte after the end-of-archive marker; a pax (`x`, `g`) or GNU (`L`, `K`) extension header; a symbolic or hard link entry; an empty, `.`, or `..` segment; a missing or invalid manifest; any further file or a symbolic link in the directory; a hash mismatch; a tag that is not `vX.Y.Z`.
 - AC-6: `scripts/list-release-changes.sh MAIN_REF` prints every commit in the history of `MAIN_REF` that changed a release file; an extra `v*` tag, signed or not, on any commit does not remove an entry; it exits 1 in a shallow clone and when `MAIN_REF` does not exist.
-- AC-7: `release.yml` starts only on a published release; the tag name reaches steps only through an environment variable, quoted, with no `${{ }}` inside a `run:` block, and no actions cache is used; the check and build jobs run the tag check before any install and have no `id-token` permission; the check job fetches the full history of `main` for the listing; only the publish job has `id-token: write`, runs in the environment `npm-publish`, installs nothing, uses only GitHub-owned actions pinned to commit SHAs, runs the tag check again after the approval and then the tarball check, and publishes the checked tarball with `--ignore-scripts` and no npm token. (manual)
+- AC-7: `release.yml` starts only on a published release; the tag name reaches steps only through an environment variable, quoted, with no `${{ }}` inside a `run:` block, and no actions cache is used; every job checks out `github.sha` and fetches the tag and `main` fresh with enough history for the tag check; the check and build jobs run the tag check before any install and have no `id-token` permission; the check job fetches the full history of `main` for the listing; only the publish job has `id-token: write`, runs in the environment `npm-publish`, installs nothing, uses only GitHub-owned actions pinned to commit SHAs, runs the tag check again after the approval and then the tarball check, and publishes the checked tarball with `--ignore-scripts` and no npm token. (manual)
 - AC-8: `.github/allowed_signers` lists exactly the keys Simon approves (Q2) in the format of ssh-keygen ALLOWED SIGNERS with `namespaces="git"`. (manual)
 - AC-9: `GOVERNANCE.md` (Releases) describes in the present tense how a release is started and approved, the approver's checks including the history on GitHub, the two-person rule, and the settings a release depends on; `.github/CODEOWNERS` lists `/scripts/`. (manual)
-- AC-10: The threat model (section 3, Build and release) has the release diagram, the trust assumptions (including that the package contents are trusted to the build job's frozen lockfile), the settings the release depends on, and the invariants for the release path; its open question on required review on `main` reflects Q1; nothing in it still says the release path is only planned. (manual)
+- AC-10: The threat model (section 3, Build and release) has the release diagram, the trust assumptions (including that the package contents are trusted to the build job's frozen lockfile), the settings the release depends on, the remaining risk that a repository admin can change those settings (the change is in the audit log, and the approver's runbook checks them), and the invariants for the release path; its open question on required review on `main` reflects Q1; nothing in it still says the release path is only planned. (manual)
 - AC-11: `pnpm test`, `pnpm typecheck`, and `pnpm lint` cover the release scripts' tests, and CI runs them on every supported Node.js line. (manual)
-- AC-12: Before the workflow is merged, a maintainer has set and recorded the branch ruleset per Q1 and created the environment `npm-publish` with the maintainers as required reviewers, self-review prevented, and deployments only from `v*` tags (GitHub would otherwise create the environment without protection when a job first names it). (manual)
+- AC-12: Before the workflow is merged, a maintainer has set and recorded the branch ruleset per Q1 with an empty bypass list, and created the environment `npm-publish` with the maintainers as required reviewers, self-review prevented, administrators not allowed to bypass the protection rules, and deployments only from `v*` tags (GitHub would otherwise create the environment without protection when a job first names it). (manual)
 - AC-13: After the merge, and only after AC-12 was checked, Simon sets the trusted publisher of `@warded/core` (repository `wardedauth/warded`, workflow `release.yml`, environment `npm-publish`) and records it. (manual)
 
 ## Permissions
@@ -155,8 +163,10 @@ changes:
 - All workflow jobs get `contents: read`. Only the publish job gets `id-token: write`.
   No job writes to the repository, and no job holds a secret.
 - Who may push `v*` tags: the repository admins (tag ruleset, unchanged).
-- Who may approve a publish: the maintainers, except the one who started the run
-  (environment `npm-publish`).
+- Who may approve a publish: the maintainers, except the one who started the run. GitHub
+  enforces only that: the person who published the release or re-ran the run cannot
+  approve it, and administrators cannot bypass it (environment `npm-publish`). The
+  runbook adds that the approver is never the person who signed the tag.
 - Who may publish to `@warded/core` on npm: only the trusted publisher above; publishing
   with a token stays refused.
 
@@ -244,7 +254,9 @@ is added through a reviewed pull request.
 **Q3 — Trigger, tag format, and approval.**
 Decision: start on a published GitHub release; accept only `vX.Y.Z`; publish job in
 environment `npm-publish` with the maintainers as required reviewers, self-review
-prevented, deployments only from `v*` tags. Context: the release event carries the tag;
+prevented, no bypass for administrators, deployments only from `v*` tags. Context: both
+maintainers are repository admins, and GitHub lets admins bypass environment rules
+unless that is switched off. The release event carries the tag;
 a tag push alone would start runs for any `v*` tag. Options: (A) as stated; (B) start on
 tag push; (C) as A, plus a wait timer. Trade-offs: A needs two deliberate steps (tag,
 release) and a second person; B is one step but cannot be held back; C gives time to

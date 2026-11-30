@@ -21,8 +21,8 @@ listing as a new script with its own attack tests. Wire the tests into the root 
 `tsc -p scripts/tsconfig.json`). Nothing under `.github/` in this slice.
 
 **S2.** Port `release.yml` and `.github/allowed_signers` from the draft, calling the
-scripts from S1 (the publish job checks out the tagged commit with the full history of
-`main` to run the tag check again); add `/scripts/` to `.github/CODEOWNERS`; rewrite the
+scripts from S1 (every job checks out `github.sha` and fetches the tag and `main` fresh,
+so the tag check runs in each job, again after the approval); add `/scripts/` to `.github/CODEOWNERS`; rewrite the
 release parts of `GOVERNANCE.md` and the threat model in the present tense (diagram,
 trust assumptions, settings, invariants, approver runbook). Before the merge, check
 against npm's documentation that trusted publishing works with "Require two-factor
@@ -33,7 +33,8 @@ AC-12 is Simon's step before the merge, AC-13 after it.
 
 `paths.deep` in `.claude/workflow.json` covers `release.yml` and `allowed_signers` but not
 the release scripts or `.github/CODEOWNERS`. Proposed for Simon before S1 starts:
-`scripts/verify-release-*`, `scripts/list-release-changes.sh`, `.github/CODEOWNERS`.
+`scripts/verify-release-*`, `scripts/list-release-changes.*`, `scripts/test/verify-release-*`,
+`scripts/test/list-release-changes*`, `.github/CODEOWNERS`.
 
 ## Order and parallelism
 

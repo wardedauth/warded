@@ -290,17 +290,20 @@ return { success: true }                   // after a delete that may have been 
 - Are versions pinned? Does any new code run at install time?
 - Do CI and release workflows keep minimal permissions and a narrow OIDC publishing scope?
 
-**Release path** (`release.yml`, `.github/allowed_signers`, `scripts/verify-release-*`)
+**Release path** (`release.yml`, `.github/allowed_signers`, `scripts/verify-release-*`,
+`scripts/list-release-changes.*`)
 
 - Does every check read its trusted input from `main` or the release event, never from the
   tagged commit or from an earlier job's output alone?
 - Does the tag check accept only SSH signatures, detected the way git detects the format?
 - Does the tarball check refuse every archive form beyond plain ustar files and directories (zero
   blocks, data after the end, pax and GNU headers, links), the same on every host?
-- Does the publish job check the tag again after the approval, and does every listing or check
-  fail on a shallow clone or a missing ref?
+- Does every job check out the event's commit, not the tag by name, and does the publish job check
+  the tag again after the approval? Does the listing fail on a shallow clone, and the tag check
+  fail closed on missing history?
 - Does outside input (the tag name) reach `run:` steps only through quoted environment variables?
 - Can any ref an attacker can create (an extra tag, a branch) shorten what the approver sees?
+- Can an administrator bypass the environment's required reviewers?
 - Does anything but the publish job get `id-token: write`, and does the publish job install or
   run anything beyond GitHub-owned actions pinned to a SHA and the checks?
 
