@@ -254,9 +254,9 @@ is added through a reviewed pull request.
 **Q3 — Trigger, tag format, and approval.**
 Decision: start on a published GitHub release; accept only `vX.Y.Z`; publish job in
 environment `npm-publish` with the maintainers as required reviewers, self-review
-prevented, no bypass for administrators, deployments only from `v*` tags. Context: both
-maintainers are repository admins, and GitHub lets admins bypass environment rules
-unless that is switched off. The release event carries the tag;
+prevented, no bypass for administrators, deployments only from `v*` tags. Context: the
+maintainers who push `v*` tags are repository admins, and GitHub lets admins bypass
+environment rules unless that is switched off. The release event carries the tag;
 a tag push alone would start runs for any `v*` tag. Options: (A) as stated; (B) start on
 tag push; (C) as A, plus a wait timer. Trade-offs: A needs two deliberate steps (tag,
 release) and a second person; B is one step but cannot be held back; C gives time to
