@@ -57,8 +57,13 @@ after every change to them and to the list of maintainers:
   `GOVERNANCE.md`, each with two-factor authentication;
 - publishing access for `warded` is "Require two-factor authentication and disallow
   tokens", so a leaked token cannot publish;
-- the only manual publish is the placeholder `warded@0.0.1`, without code, that
-  reserves the name; until it exists, someone else could register `warded`.
+- the only manual publish is `packages/warded` at `0.0.1`, which exports only `VERSION`
+  and `status`, built from a fresh clone of `main` and published once by a maintainer to
+  reserve the name (`GOVERNANCE.md`, Releases); until it exists, someone else could
+  register `warded`, and the publishing setting above can only be set after it;
+- no trusted publisher is configured for `warded` or `@warded` until the release
+  workflow (issue #2) is merged, so no workflow can publish with an OIDC token before
+  its checks and the required code owner approval on `main` exist.
 
 CI on pull requests runs untrusted code (dependencies, development tools, the change
 itself) with read-only permissions and no secrets.
