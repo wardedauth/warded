@@ -1,0 +1,135 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+// Attack tests for scripts/list-release-changes.sh: no ref an attacker can
+// create may shorten the list of release-file changes the approver reads.
+
+const script = join(dirname(fileURLToPath(import.meta.url)), "..", "list-release-changes.sh");
+
+let work: string;
+
+const gitEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.invalid",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.invalid",
+};
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+}
+
+function commit(repo: string, files: Record<string, string>, message: string): string {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), content);
+  }
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", message);
+  return git(repo, "rev-parse", "HEAD");
+}
+
+function list(repo: string, main = "main"): { status: number | null; stdout: string; stderr: string } {
+  const run = spawnSync("bash", [script, main], { cwd: repo, env: gitEnv, encoding: "utf8" });
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+}
+
+const subjects = (stdout: string): string[] =>
+  stdout
+    .trim()
+    .split("\n")
+    .map((line) => line.split("\t")[3] ?? "");
+
+// A main whose history touches each release file once, with other commits between.
+function newRepo(): string {
+  const repo = mkdtempSync(join(work, "repo-"));
+  git(repo, "init", "-q", "-b", "main");
+  commit(repo, { "README.md": "warded\n" }, "readme");
+  commit(repo, { ".github/allowed_signers": "a\n" }, "add a signer");
+  commit(repo, { ".github/workflows/release.yml": "on: release\n" }, "add the workflow");
+  commit(repo, { "packages/warded/src/index.ts": "export {};\n" }, "core change");
+  commit(repo, { "scripts/verify-release-tag.sh": "#!/bin/sh\n" }, "add the tag check");
+  commit(repo, { "scripts/verify-release-tarball.mjs": "\n" }, "add the tarball reader");
+  commit(repo, { "scripts/list-release-changes.sh": "#!/bin/sh\n" }, "add the listing");
+  commit(repo, { "scripts/test/verify-release-tag.test.ts": "\n" }, "a test");
+  return repo;
+}
+
+const all = [
+  "add the listing",
+  "add the tarball reader",
+  "add the tag check",
+  "add the workflow",
+  "add a signer",
+];
+
+beforeAll(() => {
+  work = mkdtempSync(join(tmpdir(), "list-release-changes-"));
+});
+
+afterAll(() => {
+  rmSync(work, { recursive: true, force: true });
+});
+
+describe("list-release-changes", () => {
+  // T5 AC-6: every commit in the history of MAIN_REF that changed a release file, with hash, date, author, subject
+  it("lists every change to a release file, and nothing else", () => {
+    const repo = newRepo();
+    const result = list(repo);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(subjects(result.stdout)).toEqual(all);
+    const [hash, date, author] = result.stdout.split("\n")[0]?.split("\t") ?? [];
+    expect(hash).toBe(git(repo, "rev-parse", "HEAD~1"));
+    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(author).toBe("Test");
+  });
+
+  // T5 AC-6: an extra v* tag, signed or not, on any commit does not remove an entry
+  it("ignores v* tags on any commit", () => {
+    const repo = newRepo();
+    git(repo, "tag", "v9.9.9", "HEAD");
+    git(repo, "tag", "-a", "v9.9.8", "-m", "v9.9.8", "HEAD~2");
+    git(repo, "tag", "v0.0.1", "HEAD~6");
+    expect(subjects(list(repo).stdout)).toEqual(all);
+  });
+
+  // T5 AC-6: a change made and undone on a merged branch is still listed (full history)
+  it("lists changes on a merged branch that left the file as it was", () => {
+    const repo = newRepo();
+    git(repo, "switch", "-q", "-c", "side");
+    commit(repo, { ".github/allowed_signers": "a\nb\n" }, "side adds a signer");
+    commit(repo, { ".github/allowed_signers": "a\n" }, "side removes it again");
+    git(repo, "switch", "-q", "main");
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge side", "side");
+    const listed = subjects(list(repo).stdout);
+    expect(listed).toEqual(expect.arrayContaining(["side adds a signer", "side removes it again", ...all]));
+  });
+
+  // T5 AC-6: it exits 1 in a shallow clone
+  it("refuses a shallow clone", () => {
+    const repo = newRepo();
+    const shallow = join(work, `shallow-${Date.now()}`);
+    git(work, "clone", "-q", "--depth", "2", "--branch", "main", `file://${repo}`, shallow);
+    const result = list(shallow, "origin/main");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("shallow clone");
+  });
+
+  // T5 AC-6: it exits 1 when MAIN_REF does not exist
+  it("refuses a MAIN_REF that does not exist", () => {
+    const repo = newRepo();
+    const result = list(repo, "origin/missing");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("no commit origin/missing");
+  });
+});
