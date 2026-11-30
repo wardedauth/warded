@@ -38,9 +38,13 @@ that no single person or company can stall or capture it.
   trusted publishing, never from a laptop and never with an npm token. The workflow, its
   checks, and the repository settings it depends on are planned in
   [issue #2](https://github.com/wardedauth/warded/issues/2). Until it is merged, no
-  release is published from this repository. The one exception is a placeholder
-  `warded@0.0.1` without any code, which a maintainer publishes once by hand, with
-  two-factor authentication, to reserve the name.
+  release is published from this repository. The one exception reserves the name: a
+  maintainer publishes `packages/warded` at version `0.0.1` once by hand, built from a
+  fresh clone of a `main` commit whose CI passed, with two-factor authentication. That
+  package exports only `VERSION` and `status` and contains no authentication code.
+  Right after this publish, publishing access is set to "Require two-factor
+  authentication and disallow tokens"; npm offers that setting only once the package
+  exists.
 - A release will start from a tag `vX.Y.Z` on `main` that a maintainer signs with their
   own key.
 - **Two-person rule:** once the release workflow from issue #2 is merged, publishing will
