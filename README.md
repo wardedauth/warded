@@ -18,7 +18,7 @@ Warded is built around three promises:
 - **Secure by default.** Every feature is checked against
   [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/)
   and our [security checklist](docs/quality/security-checklist.md). Every
-  security-relevant change comes with a test that attacks it. Releases are built and
+  security-relevant change comes with a test that attacks it. Releases will be built and
   published only by CI, with npm provenance.
 - **Independent.** Community-governed under the Apache License 2.0, with no single
   vendor behind it ([GOVERNANCE.md](GOVERNANCE.md)).

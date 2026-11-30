@@ -34,25 +34,16 @@ that no single person or company can stall or capture it.
 
 ## Releases
 
-- Releases are published only by the release workflow through npm trusted publishing,
-  never from a laptop and never with an npm token.
-- A release starts from a tag `vX.Y.Z` on `main` that a maintainer signs with their own
-  key. The workflow verifies the signature against
-  [`.github/allowed_signers`](.github/allowed_signers) on `main` before it installs
-  anything, and builds without the publishing credential. The publish job accepts only
-  a tarball that holds `warded` at the version of the tag.
-- **Two-person rule:** publishing waits in the protected environment `npm-publish` until
-  a second maintainer approves; the person who started the release cannot approve it.
-- **Before approving**, the second maintainer checks that the release tag is on `main`,
-  that the run's commit is the tagged commit, that the tag check passed, and that every
-  change to `.github/allowed_signers` since the last release (listed on the run's
-  summary page) was agreed by all maintainers. The workflow runs from the tagged commit,
-  and `main` does not require an approving review yet, so this check and the settings
-  below are what stop a changed copy of the workflow or a key added by one account.
-- **Required settings**, listed in the [threat model](docs/security/threat-model.md)
-  (section 3, Build and release): the tag ruleset for `v*`, the branch ruleset on `main`,
-  the rules of the environment `npm-publish`, and the npm trusted publisher. A change to
-  any of them needs the agreement of all maintainers.
+- Releases will be published only by a release workflow in GitHub Actions through npm
+  trusted publishing, never from a laptop and never with an npm token. The workflow, its
+  checks, and the repository settings it depends on are planned in
+  [issue #2](https://github.com/wardedauth/warded/issues/2). Until it is merged, no
+  release is published from this repository; the `warded` name on npm is reserved by a
+  placeholder.
+- A release will start from a tag `vX.Y.Z` on `main` that a maintainer signs with their
+  own key.
+- **Two-person rule:** publishing waits until a second maintainer approves; the person
+  who started the release cannot approve it.
 - Versions follow the [stability policy](docs/DECISIONS/0004-stability-policy.md).
 
 ## Security

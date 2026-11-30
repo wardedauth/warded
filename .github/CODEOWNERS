@@ -8,7 +8,6 @@
 # rules do not require an approval yet (see docs/security/threat-model.md).
 /packages/*/src/        @wardedauth/maintainers
 /.github/               @wardedauth/maintainers
-/scripts/               @wardedauth/maintainers
 /pnpm-workspace.yaml    @wardedauth/maintainers
 /pnpm-lock.yaml         @wardedauth/maintainers
 /SECURITY.md            @wardedauth/maintainers
