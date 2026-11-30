@@ -290,6 +290,25 @@ return { success: true }                   // after a delete that may have been 
 - Are versions pinned? Does any new code run at install time?
 - Do CI and release workflows keep minimal permissions and a narrow OIDC publishing scope?
 
+**Release path** (`release.yml`, `.github/allowed_signers`, `scripts/verify-release-*`)
+
+- Does every check read its trusted input from `main` or the release event, never from the
+  tagged commit or from an earlier job's output alone?
+- Does the tag check accept only SSH signatures, detected the way git detects the format?
+- Does the tarball check read every entry npm's parser reads (zero blocks, data after the end,
+  pax headers), on every host the check runs on?
+- Can any ref an attacker can create (an extra tag, a branch) shorten what the approver sees?
+- Does anything but the publish job get `id-token: write`, and does the publish job install or
+  run anything beyond GitHub-owned actions pinned to a SHA and the checks?
+
+**Required attack tests**
+
+- Tags that are lightweight, unsigned, signed with OpenPGP or X.509, signed by a key that only a
+  branch adds, not on `main`, or not equal to the package version are refused.
+- A tarball with a second manifest (outside `package/`, duplicated, behind a lone zero block,
+  renamed by a pax header), another name or version, or an extra file in the handover is refused.
+- An extra `v*` tag does not remove an entry from the signer-change listing.
+
 ---
 
 ## 14. Tests — `tests`
