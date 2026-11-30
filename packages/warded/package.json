@@ -1,5 +1,5 @@
 {
-  "name": "warded",
+  "name": "@warded/core",
   "version": "0.0.1",
   "description": "Secure, stable authentication for TypeScript. In early development; not usable yet.",
   "license": "Apache-2.0",

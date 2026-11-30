@@ -39,7 +39,7 @@ that no single person or company can stall or capture it.
   checks, and the repository settings it depends on are planned in
   [issue #2](https://github.com/wardedauth/warded/issues/2). Until it is merged, no
   release is published from this repository. The one exception reserves the name: a
-  maintainer publishes `packages/warded` at version `0.0.1` once by hand, built from a
+  maintainer publishes `@warded/core` (`packages/warded`) at version `0.0.1` once by hand, built from a
   fresh clone of a `main` commit whose CI passed, with two-factor authentication. That
   package exports only `VERSION` and `status` and contains no authentication code.
   Right after this publish, publishing access is set to "Require two-factor
@@ -50,8 +50,12 @@ that no single person or company can stall or capture it.
 - **Two-person rule:** once the release workflow from issue #2 is merged, publishing will
   wait until a second maintainer approves; the person who started the release will not
   be able to approve it.
-- **npm account:** only the maintainers listed above own the package `warded` and the
-  scope `@warded`, and publishing requires two-factor authentication and refuses tokens
+- **npm account:** the npm organization `warded` owns the scope `@warded` and every
+  package in it, starting with `@warded/core` ([ADR 0006](docs/DECISIONS/0006-core-package-name.md)).
+  Its members are only the maintainers listed above, every member uses two-factor
+  authentication, no maintainer holds an npm token that can write to the scope, and
+  every `@warded/*` package requires two-factor authentication and refuses tokens for
+  publishing
   (see the [threat model](docs/security/threat-model.md), section 3).
 - Versions follow the [stability policy](docs/DECISIONS/0004-stability-policy.md).
 

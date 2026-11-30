@@ -45,8 +45,8 @@ previous major for at least 12 months after the next major is released.
 
 ## Scope
 
-In scope: the code in this repository and the packages published as `warded` and
-`@warded/*` on npm.
+In scope: the code in this repository and the packages published under the `@warded`
+scope on npm, starting with `@warded/core`.
 
 Out of scope: vulnerabilities in your own application code, in third-party dependencies
 (report those upstream, and tell us if Warded is affected), and issues that need a
