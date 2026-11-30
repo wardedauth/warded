@@ -57,14 +57,22 @@ after every change to them and to the list of maintainers:
   `@warded/core` (ADR 0006); its members, in every role and every team, are only the
   maintainers in `GOVERNANCE.md`, and the organization requires two-factor
   authentication for every member;
-- no team grants write access to packages on its own, so a member who is not an owner
-  cannot publish a new package in the scope;
+- any member can create a new package in the scope, and the publishing setting below
+  exists only once a package does; so no maintainer holds an npm token that can write
+  to `@warded` (no classic token, no granular token with write access), and a manual
+  publish uses an interactive login with two-factor authentication that is logged out
+  right after;
 - every `@warded/*` package has publishing access "Require two-factor authentication and
-  disallow tokens", set right after its first publish, so a leaked token cannot publish;
+  disallow tokens", set right after its first publish, so a leaked token cannot publish
+  to an existing package;
 - the only manual publish is `@warded/core` (`packages/warded`) at `0.0.1`, which exports
   only `VERSION` and `status`, built from a fresh clone of `main` and published once by a
   maintainer to reserve the name (`GOVERNANCE.md`, Releases); the publishing setting
   above can only be set after it;
+- the unscoped name `warded` is not ours: npm refused it on 2026-11-30 as too similar
+  to another package, a check the project does not control. Both READMEs name
+  `@warded/core` as the only official name; a maintainer looks up `warded` on npm with
+  every release and reports a package that pretends to be Warded to npm;
 - no trusted publisher is configured for any `@warded` package until the release
   workflow (issue #2) is merged, so no workflow can publish with an OIDC token before
   its checks and the required code owner approval on `main` exist.
