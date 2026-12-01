@@ -3,7 +3,7 @@
 #
 # Prints every commit in the full history of MAIN_REF that changed a release
 # file, one per line: hash, committer date, author, subject, separated by tabs,
-# with & < > ` | in author and subject written as HTML character references.
+# with markup characters in author and subject written as character references.
 # The release files are .github/allowed_signers, the release workflow, and the
 # scripts it runs. No tag or other ref decides where the list starts, and
 # --full-history keeps changes that a merged branch made and undid again.
@@ -22,6 +22,9 @@ fail() {
 
 [ $# -eq 1 ] || fail "usage: list-release-changes.sh MAIN_REF"
 main="$1"
+for tool in git perl; do
+  command -v "$tool" >/dev/null || fail "missing tool: $tool"
+done
 
 [[ "$main" == refs/* ]] || fail "MAIN_REF must be a full ref name such as refs/remotes/origin/main: $main"
 [ "$(git rev-parse --is-shallow-repository)" = false ] \
@@ -38,9 +41,13 @@ changes="$(git log --full-history --format='%H%x09%cs%x09%an%x09%s' "$commit" --
   'scripts/verify-release-*' \
   'scripts/list-release-changes.*')"
 [ -n "$changes" ] || fail "no change to a release file on $main; the release files are always there"
-# Subjects and author names are outside input shown on the run's summary page:
-# no control characters, and no character that Markdown or HTML would read as
-# markup, so no entry can hide the ones after it.
-printf '%s\n' "$changes" \
-  | LC_ALL=C tr -d '\000-\010\013-\037\177' \
-  | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/|/\&#124;/g'
+# Subjects and author names are outside input shown on the run's summary page.
+# Drop control characters, C1 controls, and the invisible or reordering Unicode
+# characters (zero-width, bidi, line and paragraph separators, BOM), and write
+# every character Markdown or HTML reads as inline markup as a numeric
+# character reference, so no entry can hide or disguise the ones around it.
+printf '%s\n' "$changes" | LC_ALL=C perl -pe '
+  s/[\x00-\x08\x0b-\x1f\x7f]//g;
+  s/\xc2[\x80-\x9f]|\xd8\x9c|\xe2\x80[\x8b-\x8f\xa8-\xae]|\xe2\x81[\xa6-\xa9]|\xef\xbb\xbf//g;
+  s/([&<>`|\$\\!\[\]()*_~])/"&#" . ord($1) . ";"/ge;
+'

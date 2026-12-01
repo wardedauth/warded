@@ -326,6 +326,36 @@ describe("verify-release-tag", () => {
     expect(result.stderr).toContain("which is not on refs/remotes/origin/main");
   });
 
+  // T5 AC-2: a key not allowed on main, added through a replace object for main's signer file
+  it("ignores a replace object that swaps the signer file on main", () => {
+    const repo = newRepo();
+    const blob = git(repo, "rev-parse", "main:.github/allowed_signers");
+    const swapped = execFileSync("git", ["hash-object", "-w", "--stdin"], {
+      cwd: repo,
+      env: gitEnv,
+      input: signersLine(trustedKey) + signersLine(untrustedKey),
+      encoding: "utf8",
+    }).trim();
+    git(repo, "replace", blob, swapped);
+    signedTag(repo, "v1.2.3", untrustedKey);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("is not signed by a key");
+  });
+
+  // T5 AC-2: a lightweight tag: refs/tags/TAG missing, a tag object stored under another ref of a similar name
+  it("looks the tag up only as refs/tags/TAG", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const object = git(repo, "rev-parse", "refs/tags/v1.2.3");
+    git(repo, "update-ref", "-d", "refs/tags/v1.2.3");
+    git(repo, "update-ref", "refs/refs/tags/v1.2.3", object);
+    git(repo, "update-ref", "refs/tags/v1.2.3/x", object);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no tag v1.2.3");
+  });
+
   // T5 AC-2: a short MAIN_REF, which a tag of the same name could stand in for
   it("refuses a MAIN_REF that is not a full ref name", () => {
     const repo = newRepo();

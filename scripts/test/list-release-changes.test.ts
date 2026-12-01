@@ -154,8 +154,47 @@ describe("list-release-changes", () => {
     });
     const run = list(repo);
     const first = run.stdout.split("\n")[0] ?? "";
-    expect(first.split("\t").slice(2)).toEqual(["Eve &#96;&#124;&amp; x", "ok &lt;!-- &#96;&#96;&#96;&#124;&amp;[2K"]);
+    expect(first.split("\t").slice(2)).toEqual([
+      "Eve &#96;&#124;&#38; x",
+      "ok &#60;&#33;-- &#96;&#96;&#96;&#124;&#38;&#91;2K",
+    ]);
     expect(subjects(run.stdout).slice(1)).toEqual(all);
+  });
+
+  // T5 AC-6: Markdown inline syntax split across two subjects, which would turn the entries between them into alt text
+  it("escapes every Markdown inline character in subjects", () => {
+    const repo = newRepo();
+    commit(repo, { ".github/allowed_signers": "a\nb\n" }, "fix ![");
+    commit(repo, { ".github/allowed_signers": "a\nc\n" }, "docs](https://attacker.example/1px.png) *_~$\\");
+    const listed = subjects(list(repo).stdout);
+    expect(listed.slice(0, 2)).toEqual([
+      "docs&#93;&#40;https://attacker.example/1px.png&#41; &#42;&#95;&#126;&#36;&#92;",
+      "fix &#33;&#91;",
+    ]);
+    expect(listed.slice(2)).toEqual(all);
+  });
+
+  // T5 AC-6: invisible or reordering Unicode characters in author names and subjects
+  it("drops C1 controls, bidi controls, and zero-width characters", () => {
+    const repo = newRepo();
+    writeFileSync(join(repo, ".github/allowed_signers"), "a\nb\n");
+    git(repo, "add", "-A");
+    execFileSync("git", ["commit", "-q", "-m", "a\u200bb\u2066c\u0085d\u2028e\u202ef\u061cg\ufeffh"], {
+      cwd: repo,
+      env: { ...gitEnv, GIT_AUTHOR_NAME: "Eve\u202e x" },
+    });
+    const first = list(repo).stdout.split("\n")[0] ?? "";
+    expect(first.split("\t").slice(2)).toEqual(["Eve x", "abcdefgh"]);
+  });
+
+  // T5 AC-6: a replace object that hides the commit adding a signer
+  it("ignores a replace object that rewrites a listed commit", () => {
+    const repo = newRepo();
+    const added = git(repo, "rev-parse", "HEAD~6");
+    const parent = git(repo, "rev-parse", `${added}^`);
+    const copy = git(repo, "commit-tree", `${parent}^{tree}`, "-p", parent, "-m", "add a signer");
+    git(repo, "replace", added, copy);
+    expect(subjects(list(repo).stdout)).toEqual(all);
   });
 
   // T5 AC-6: a short MAIN_REF, which a tag of the same name could stand in for

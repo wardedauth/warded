@@ -29,11 +29,13 @@ for tool in git ssh-keygen jq; do
 done
 
 [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "not a release tag: $tag"
-ref="refs/tags/$tag"
 
-[ "$(git cat-file -t "$ref" 2>/dev/null || true)" = tag ] \
+# Exact lookups: git would fall back to other refs of a similar name, so
+# refs/tags/TAG is resolved once and only its object ID is used from here on.
+ref="$(git show-ref --verify --hash "refs/tags/$tag" 2>/dev/null)" || fail "no tag $tag"
+[ "$(git cat-file -t "$ref")" = tag ] \
   || fail "$tag is not an annotated tag; a release needs a signed, annotated tag"
-[ "$(git for-each-ref --format='%(tag)' "$ref")" = "$tag" ] \
+[ "$(git cat-file tag "$ref" | sed -n -e '/^$/q' -e 's/^tag //p')" = "$tag" ] \
   || fail "the tag object behind $tag was created under another name"
 
 [[ "$main" == refs/* ]] || fail "MAIN_REF must be a full ref name such as refs/remotes/origin/main: $main"
