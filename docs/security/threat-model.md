@@ -99,9 +99,15 @@ by the approver of every release:
   `release.yml`, environment `npm-publish`, set only after the environment is
   protected; no other trusted publisher exists for any `@warded` package.
 
-Remaining risk: a repository admin can change these settings. Each change is in the
-organization's audit log, and the approver checks the settings before approving; with
-two maintainers, both accounts must be compromised to publish unnoticed.
+Remaining risk: a repository admin can change these settings, and one compromised admin
+account is enough to publish without a signing key and without a second maintainer: it
+pushes a `v*` tag on a commit outside `main` whose `release.yml` skips the checks,
+removes the protection of `npm-publish`, and publishes a release. The trusted publisher
+still matches, because npm checks only the repository, the workflow file name, and the
+environment name. No approver sees that run, so nothing stops it; it is found
+afterwards: each settings change is in the organization's audit log, and after every
+release and once a month a maintainer compares the versions of `@warded/core` on npm
+with the signed tags on `main` and their release runs (the provenance names the run).
 
 Release invariants (attack tests in `scripts/test/`; the rest is checked by review of
 `release.yml` and shown by the first release):

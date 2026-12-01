@@ -61,6 +61,8 @@ jobs:
 
       - name: Verify the signed release tag
         run: |
+          # The name goes into a refspec: check its form before the fetch.
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
           git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
           scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
 
@@ -74,7 +76,12 @@ jobs:
             echo
             echo "Every commit on main that changed .github/allowed_signers, the release workflow, or a release script. Confirm on GitHub that all maintainers agreed to each one since the last release."
             echo
-            while IFS=$'\t' read -r hash date author subject; do
+            tab=$'\t'
+            # Split at each tab, so an empty field cannot shift the columns.
+            while IFS= read -r line; do
+              hash="${line%%"$tab"*}" && line="${line#*"$tab"}"
+              date="${line%%"$tab"*}" && line="${line#*"$tab"}"
+              author="${line%%"$tab"*}" && subject="${line#*"$tab"}"
               # shellcheck disable=SC2016 # the backticks are Markdown
               printf -- '- `%s` %s %s: %s\n' "$hash" "$date" "$author" "$subject"
             done <<<"$changes"
@@ -114,6 +121,8 @@ jobs:
 
       - name: Verify the signed release tag
         run: |
+          # The name goes into a refspec: check its form before the fetch.
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
           git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
           scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
 
@@ -168,6 +177,8 @@ jobs:
       # or a tag moved in the meantime stops the run here.
       - name: Verify the signed release tag after the approval
         run: |
+          # The name goes into a refspec: check its form before the fetch.
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
           git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
           scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
 
@@ -178,7 +189,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           package-manager-cache: false
 
       # The build job ran development tools, so its tarball is not trusted on

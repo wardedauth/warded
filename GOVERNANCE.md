@@ -66,8 +66,9 @@ that no single person or company can stall or capture it.
   job installs nothing and accepts only a tarball that holds `@warded/core` at the
   version of the tag.
 - **Two-person rule:** publishing waits in the protected environment `npm-publish` until
-  a maintainer other than the one who started the run approves. The approver is never
-  the person who signed the tag.
+  a maintainer other than the one who started the run approves. GitHub blocks only the
+  person who started the current run attempt, so the approver is also never the person
+  who signed the tag or published the release, also after a re-run.
 - **Before approving**, the approver checks on GitHub, not only on the run's summary
   page: the tag is on `main` and the run's commit is the tagged commit; the tag check
   passed; every change to `.github/allowed_signers`, `release.yml`, and the release
@@ -76,6 +77,9 @@ that no single person or company can stall or capture it.
   are unchanged (organization audit log). The listing runs from the tagged commit, so
   the history on GitHub is the reference. If anything does not match, the approver
   rejects the deployment and tells the other maintainers.
+- **After every release, and once a month,** a maintainer compares the versions of
+  `@warded/core` on npm with the signed tags on `main` and their release runs; a
+  version without both is treated as a security incident ([SECURITY.md](SECURITY.md)).
 - **Signing keys.** Only SSH signatures count. A key is added by a pull request to
   `.github/allowed_signers` with a code owner's approval; keys added from now on are
   hardware-backed (`sk-ssh-ed25519`, [ADR 0008](docs/DECISIONS/0008-signed-tags-and-approved-releases.md)).
