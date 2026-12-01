@@ -1,7 +1,7 @@
 # Decisions
 
 Architecture Decision Records, as described in [ADR 0001](0001-record-architecture-decisions.md).
-New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md).
+New decisions go through the process for significant changes in [GOVERNANCE.md](../../GOVERNANCE.md).
 
 | ADR | Title | Status |
 |---|---|---|
@@ -11,3 +11,4 @@ New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md)
 | [0004](0004-stability-policy.md) | Stability policy | accepted |
 | [0005](0005-lint-with-oxlint.md) | Lint with oxlint | accepted |
 | [0006](0006-core-package-name.md) | Publish the core package as @warded/core | accepted |
+| [0010](0010-decide-significant-changes-by-phase.md) | Decide significant changes by project phase | proposed |

@@ -23,11 +23,23 @@ that no single person or company can stall or capture it.
 
 - **Day-to-day changes** are decided in the pull request. A maintainer approves and
   merges.
-- **Significant changes** go through a request for comments (RFC): anything that changes
-  the public API, the storage interface, the database schema, plugin contracts, security
-  behavior, cryptography, or this document. The RFC is a pull request that adds an ADR to
-  [`docs/DECISIONS`](docs/DECISIONS) with status `proposed`. It stays open for comment for
-  at least 7 days.
+- **Significant changes** are anything that changes the public API, the storage
+  interface, the database schema, plugin contracts, security behavior, cryptography, or
+  this document. Each one is a pull request that adds an ADR to
+  [`docs/DECISIONS`](docs/DECISIONS). How it is accepted depends on the project phase
+  ([ADR 0010](docs/DECISIONS/0010-decide-significant-changes-by-phase.md)):
+  - **Before the first beta**, the change is accepted when all maintainers approve it in
+    the pull request; a maintainer who opened the pull request approves by opening it.
+    There is no minimum comment period, and the ADR is merged with status `accepted`.
+    Without the approval of all maintainers, the change goes through the RFC process.
+  - **From the first beta on**, the change goes through a request for comments (RFC):
+    the ADR has status `proposed`, and the pull request stays open for comment for at
+    least 7 days.
+- **Project phase:** the project is before its first beta while the `status` that
+  `@warded/core` exports on `main` (in `packages/warded/src/index.ts`) is `pre-alpha` or
+  `alpha`. The first merge that sets another value starts the beta phase for good, even
+  if the value changes back later. The phase at the time a pull request is merged
+  decides which process applies to it.
 - Maintainers decide by consensus. When consensus fails, a simple majority of maintainers
   decides; the reasoning goes into the ADR.
 - An accepted ADR is never rewritten. A new ADR supersedes it.
@@ -71,5 +83,5 @@ enforce it.
 
 ## Changes to this document
 
-Changes to governance follow the RFC process above and need the agreement of all
-maintainers.
+Changes to governance follow the process for significant changes above and need the
+agreement of all maintainers, in both phases.
