@@ -165,6 +165,13 @@ function violations(text: string): string[] {
     found.push("shell: no other shell or defaults");
   }
   if (code.some((l) => /\bset\s+\+/.test(l))) found.push("shell: errexit stays on");
+  // TAG comes only from the job-level env of each job; no step sets it, and no
+  // step writes the environment or the path of the steps after it.
+  const tagLines = code.filter((l) => /^\s*TAG:/.test(l));
+  if (tagLines.length !== 3 || tagLines.some((l) => l !== "      TAG: ${{ github.event.release.tag_name }}")) {
+    found.push("env: TAG only from the release event");
+  }
+  if (code.some((l) => /GITHUB_ENV|GITHUB_PATH/.test(l))) found.push("env: no step writes GITHUB_ENV or GITHUB_PATH");
   const jobs = parseJobs(text);
   if (jobs.map((j) => j.name).join(",") !== "check,build,publish") found.push("jobs: check, build, publish");
   for (const job of jobs) {
@@ -182,6 +189,12 @@ function violations(text: string): string[] {
     }
     if (!/^ {4}env:\n {6}TAG: \$\{\{ github\.event\.release\.tag_name \}\}$/m.test(job.text)) {
       found.push(`${job.name}: TAG comes from the release event`);
+    }
+    const needs = { check: [], build: ["    needs: check"], publish: ["    needs: build"] }[job.name] ?? [];
+    const jobLines = job.text.split("\n");
+    if (jobLines.filter((l) => /^ {4}needs:/.test(l)).join("\n") !== needs.join("\n")) found.push(`${job.name}: runs after the job before it`);
+    if (jobLines.filter((l) => /^ {4}if:/.test(l)).join("\n") !== "    if: github.repository == 'wardedauth/warded'") {
+      found.push(`${job.name}: no condition beyond the repository`);
     }
     const checkout = job.steps[0];
     if (
@@ -204,6 +217,7 @@ function violations(text: string): string[] {
       const fetch = tagStep.run.split("\n").findIndex((l) => /\bgit fetch\b/.test(l));
       if (guard < 0 || guard > fetch) found.push(`${job.name}: tag form checked before the fetch`);
       if (!failsClosed(tagStep)) found.push(`${job.name}: tag check fails closed`);
+      if (/^\s*env:/m.test(tagStep.text)) found.push(`${job.name}: tag check has no env of its own`);
       if (commands(tagStep.run).join("\n") !== tagCheckCommands.join("\n")) {
         found.push(`${job.name}: tag check runs exactly the guard, the fetch, and the check`);
       }
@@ -233,6 +247,9 @@ function violations(text: string): string[] {
       const publish = stepIndex(job, (s) => /\bnpm publish\b/.test(s.run));
       const tarballStep = job.steps[tarballCheck];
       if (tarballStep && !failsClosed(tarballStep)) found.push("publish: tarball check fails closed");
+      if (tarballStep && block(tarballStep.text.split("\n"), /^\s*env:/)?.slice(1).map((l) => l.trim().split(":")[0]).join(",") !== "SHA256") {
+        found.push("publish: tarball check gets only SHA256 from its env");
+      }
       if (tarballStep && commands(tarballStep.run).join("\n") !== tarballCheckCommands.join("\n")) {
         found.push("publish: tarball check runs exactly the check");
       }
@@ -407,6 +424,28 @@ describe("release.yml", () => {
       const text = mutate("      - name: Check the tarball\n", `      - run: ${command}\n      - name: Check the tarball\n`);
       expect(violations(text)).toContain("publish: runs only the release scripts and npm publish");
     }
+  });
+
+  // T5 AC-7: no step replaces the tag of the release event.
+  it("refuses a tag set by a step", () => {
+    const stepEnv = mutate(
+      "      - name: Verify the signed release tag after the approval\n",
+      "      - name: Verify the signed release tag after the approval\n        env:\n          TAG: v0.0.1\n",
+    );
+    expect(violations(stepEnv)).toContain("env: TAG only from the release event");
+    expect(violations(stepEnv)).toContain("publish: tag check has no env of its own");
+    const tarballEnv = mutate("          SHA256: ${{ needs.build.outputs.sha256 }}\n", "          SHA256: ${{ needs.build.outputs.sha256 }}\n          RUNNER_TEMP: /tmp/other\n");
+    expect(violations(tarballEnv)).toContain("publish: tarball check gets only SHA256 from its env");
+    const githubEnv = mutate("      - name: Check the tarball\n", '      - run: echo "TAG=v0.0.1" >>"$GITHUB_ENV"\n      - name: Check the tarball\n');
+    expect(violations(githubEnv)).toContain("env: no step writes GITHUB_ENV or GITHUB_PATH");
+  });
+
+  // T5 AC-7: build and publish run only after the job before them succeeded.
+  it("refuses a job that runs after a failed one", () => {
+    const always = mutate(/(  build:\n    needs: check\n)    if: .*\n/, "$1    if: always()\n");
+    expect(violations(always)).toContain("build: no condition beyond the repository");
+    const noNeeds = mutate(/(  publish:\n)    needs: build\n/, "$1");
+    expect(violations(noNeeds)).toContain("publish: runs after the job before it");
   });
 
   // T5 AC-7: no npm token or other secret reaches the run.
