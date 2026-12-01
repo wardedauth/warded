@@ -8,7 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // The release checks run against this repository's own package: the tarball
 // npm pack writes for packages/warded, and a signed tag on a commit that holds
-// its package.json. The release under test is v0.0.2.
+// its package.json. The release under test is v0.0.2. The pack skips the build
+// and prepack, so dist/, LICENSE, and NOTICE may be missing: the tarball check
+// covers the file name, the archive form, and the manifest, not the file set.
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkgDir = join(scripts, "..", "packages", "warded");

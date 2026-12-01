@@ -59,4 +59,4 @@ workflow or its scripts.
 |---|---|
 | AC-1 | `packages/warded/test/index.test.ts` "is version 0.0.2" |
 | AC-2 | `packages/warded/test/index.test.ts` "keeps the placeholder content of 0.0.1" |
-| AC-3 | `scripts/test/release-version.test.ts` "accepts v0.0.2 for this package" |
+| AC-3 | `scripts/test/release-version.test.ts` "accepts v0.0.2 for this package" and "packs a tarball the tarball check accepts for v0.0.2" |
