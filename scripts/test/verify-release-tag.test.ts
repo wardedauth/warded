@@ -296,6 +296,36 @@ describe("verify-release-tag", () => {
     expect(result.stderr).toContain("no commit refs/remotes/origin/missing");
   });
 
+  // T5 AC-2: a missing main ref, with a tag named exactly like it pointing at a branch that adds a key
+  it("refuses a missing MAIN_REF even when a tag carries its name", () => {
+    const repo = newRepo();
+    git(repo, "switch", "-q", "-c", "attack");
+    commitFiles(
+      repo,
+      { ".github/allowed_signers": signersLine(trustedKey) + signersLine(untrustedKey) },
+      "add a key",
+    );
+    git(repo, "tag", "refs/remotes/origin/main");
+    signedTag(repo, "v1.2.3", untrustedKey);
+    const result = check(repo, "v1.2.3", "refs/remotes/origin/main");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no commit refs/remotes/origin/main");
+  });
+
+  // T5 AC-2: a commit not on main, when a shallow fetch hides the path from the tag to main
+  it("refuses when shallow history cannot show the tag is on main", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    commitFiles(repo, { "README.md": "later\n" }, "later change");
+    const shallow = join(work, `shallow-${Date.now()}`);
+    git(work, "clone", "-q", "--depth", "1", "--no-tags", "--branch", "main", `file://${repo}`, shallow);
+    git(shallow, "fetch", "-q", "--depth", "1", "origin", "refs/tags/v1.2.3:refs/tags/v1.2.3");
+    git(shallow, "checkout", "-q", "--detach", "v1.2.3^{commit}");
+    const result = check(shallow, "v1.2.3", "refs/remotes/origin/main");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("which is not on refs/remotes/origin/main");
+  });
+
   // T5 AC-2: a short MAIN_REF, which a tag of the same name could stand in for
   it("refuses a MAIN_REF that is not a full ref name", () => {
     const repo = newRepo();

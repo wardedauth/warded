@@ -13,6 +13,8 @@
 #   - the version in packages/warded/package.json of that commit is TAG
 #     without the leading v.
 set -euo pipefail
+# Objects as stored: no refs/replace/* may swap the signer file or the history.
+export GIT_NO_REPLACE_OBJECTS=1
 
 fail() {
   echo "release tag check: $*" >&2
@@ -35,7 +37,9 @@ ref="refs/tags/$tag"
   || fail "the tag object behind $tag was created under another name"
 
 [[ "$main" == refs/* ]] || fail "MAIN_REF must be a full ref name such as refs/remotes/origin/main: $main"
-main_commit="$(git rev-parse --verify --quiet "$main^{commit}")" || fail "no commit $main"
+# An exact lookup: rev-parse would fall back to refs/tags/$main when $main is missing.
+main_commit="$(git show-ref --verify --hash "$main" 2>/dev/null)" || fail "no commit $main"
+main_commit="$(git rev-parse --verify --quiet "$main_commit^{commit}")" || fail "no commit $main"
 
 # The signers come from MAIN_REF, never from the tagged commit.
 signers="$(mktemp "${TMPDIR:-/tmp}/allowed-signers.XXXXXX")"

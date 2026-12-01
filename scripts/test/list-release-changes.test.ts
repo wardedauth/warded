@@ -133,6 +133,31 @@ describe("list-release-changes", () => {
     expect(result.stderr).toContain("no commit refs/remotes/origin/missing");
   });
 
+  // T5 AC-6: a missing MAIN_REF, with a tag named exactly like it on an old commit
+  it("refuses a missing MAIN_REF even when a tag carries its name", () => {
+    const repo = newRepo();
+    git(repo, "tag", "refs/remotes/origin/main", "HEAD~6");
+    const result = list(repo, "refs/remotes/origin/main");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("no commit refs/remotes/origin/main");
+  });
+
+  // T5 AC-6: a subject or author that would hide older entries on the run's summary page
+  it("escapes markup and drops control characters in subjects and author names", () => {
+    const repo = newRepo();
+    writeFileSync(join(repo, ".github/allowed_signers"), "a\nb\n");
+    git(repo, "add", "-A");
+    execFileSync("git", ["commit", "-q", "-m", "ok <!-- ```|&\r\u001b[2K"], {
+      cwd: repo,
+      env: { ...gitEnv, GIT_AUTHOR_NAME: "Eve `|& x" },
+    });
+    const run = list(repo);
+    const first = run.stdout.split("\n")[0] ?? "";
+    expect(first.split("\t").slice(2)).toEqual(["Eve &#96;&#124;&amp; x", "ok &lt;!-- &#96;&#96;&#96;&#124;&amp;[2K"]);
+    expect(subjects(run.stdout).slice(1)).toEqual(all);
+  });
+
   // T5 AC-6: a short MAIN_REF, which a tag of the same name could stand in for
   it("refuses a MAIN_REF that is not a full ref name", () => {
     const repo = newRepo();
