@@ -46,29 +46,62 @@ that no single person or company can stall or capture it.
 
 ## Releases
 
-- Releases will be published only by a release workflow in GitHub Actions through npm
-  trusted publishing, never from a laptop and never with an npm token. The workflow, its
-  checks, and the repository settings it depends on are planned in
-  [issue #2](https://github.com/wardedauth/warded/issues/2). Until it is merged, no
-  release is published from this repository. The one exception reserves the name: a
-  maintainer publishes `@warded/core` (`packages/warded`) at version `0.0.1` once by hand, built from a
-  fresh clone of a `main` commit whose CI passed, with two-factor authentication. That
-  package exports only `VERSION` and `status` and contains no authentication code.
-  Right after this publish, publishing access is set to "Require two-factor
-  authentication and disallow tokens"; npm offers that setting only once the package
-  exists.
-- A release will start from a tag `vX.Y.Z` on `main` that a maintainer signs with their
-  own key.
-- **Two-person rule:** once the release workflow from issue #2 is merged, publishing will
-  wait until a second maintainer approves; the person who started the release will not
-  be able to approve it.
+- Releases are published only by the release workflow
+  [`.github/workflows/release.yml`](.github/workflows/release.yml) through npm trusted
+  publishing, never from a laptop and never with an npm token. The one exception
+  reserved the name: a maintainer published `@warded/core` (`packages/warded`) at
+  version `0.0.1` once by hand, built from a fresh clone of a `main` commit whose CI
+  passed, with two-factor authentication. That package exports only `VERSION` and
+  `status` and contains no authentication code. Right after it, publishing access was
+  set to "Require two-factor authentication and disallow tokens".
+- **Starting a release.** A maintainer whose key is in
+  [`.github/allowed_signers`](.github/allowed_signers) signs an annotated tag `vX.Y.Z`
+  on a `main` commit whose `packages/warded/package.json` has version `X.Y.Z`
+  (`git tag -s`), pushes it, and publishes a GitHub release for it. Publishing the
+  release starts the workflow; a tag alone starts nothing. Start one release at a time:
+  GitHub keeps only one waiting run, and a further release cancels the queued one.
+- **Checks.** Every job verifies the tag against `.github/allowed_signers` as it is on
+  `main` before it installs anything, and the publish job verifies it again after the
+  approval. The check and build jobs run without the publishing credential; the publish
+  job installs nothing and accepts only a tarball that holds `@warded/core` at the
+  version of the tag.
+- **Two-person rule:** publishing waits in the protected environment `npm-publish` until
+  a maintainer other than the one who started the run approves. GitHub blocks only the
+  person who started the current run attempt, so the approver is also never the person
+  who signed the tag or published the release, also after a re-run.
+- **Before approving**, the approver checks on GitHub, not only on the run's summary
+  page: the tag is on `main` and the run's commit is the tagged commit; the tag check
+  passed; every change to `.github/allowed_signers`, `release.yml`, and the release
+  scripts since the last release, as listed on the summary page and in the history of
+  those files on `main`, was agreed by all maintainers; and the required settings below
+  are unchanged (organization audit log). The listing runs from the tagged commit, so
+  the history on GitHub is the reference. If anything does not match, the approver
+  rejects the deployment and tells the other maintainers.
+- **After every release, and once a month,** a maintainer compares the versions of
+  `@warded/core` on npm with the signed tags on `main` and their release runs; a
+  version without both is treated as a security incident ([SECURITY.md](SECURITY.md)).
+- **Signing keys.** Only SSH signatures count. A key is added by a pull request to
+  `.github/allowed_signers` with a code owner's approval; keys added from now on are
+  hardware-backed (`sk-ssh-ed25519`, [ADR 0008](docs/DECISIONS/0008-signed-tags-and-approved-releases.md)).
+  A key is retired by removing its line, never by `valid-before` or `valid-after`: git
+  checks those against the tag's own date, which the signer chooses.
+- **Withdrawing a release.** Deleting the tag or the GitHub release does not remove a
+  version from npm; `npm deprecate` and a new patch release are the way out.
+- **Required settings**, listed in the [threat model](docs/security/threat-model.md)
+  (section 3, Build and release): the tag ruleset for `v*`, the branch ruleset on `main`
+  with code-owner review ([ADR 0007](docs/DECISIONS/0007-code-owner-review-for-critical-paths.md)),
+  the rules of the environment `npm-publish`, and the npm trusted publisher
+  ([ADR 0009](docs/DECISIONS/0009-npm-trusted-publisher.md)). A change to any of them
+  needs the agreement of all maintainers.
 - **npm account:** the npm organization `warded` owns the scope `@warded` and every
   package in it, starting with `@warded/core` ([ADR 0006](docs/DECISIONS/0006-core-package-name.md)).
   Its members are only the maintainers listed above, every member uses two-factor
   authentication, no maintainer holds an npm token that can write to the scope, and
   every `@warded/*` package requires two-factor authentication and refuses tokens for
-  publishing
-  (see the [threat model](docs/security/threat-model.md), section 3).
+  publishing. Each maintainer checks their own tokens with `npm token list` after every
+  login, and once a month a maintainer looks up the unscoped name `warded` and the
+  scope `@warded` on npm (see the [threat model](docs/security/threat-model.md),
+  section 3).
 - Versions follow the [stability policy](docs/DECISIONS/0004-stability-policy.md).
 
 ## Security

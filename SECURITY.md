@@ -57,6 +57,6 @@ compromised host or developer machine.
 Every security-relevant change is reviewed against
 [`docs/quality/security-checklist.md`](docs/quality/security-checklist.md) and the
 [threat model](docs/security/threat-model.md), and includes a test that attempts the
-attack it prevents. Releases will be published only from GitHub Actions through npm
-trusted publishing with provenance, from a release tag signed by a maintainer, once the
-release workflow is in place.
+attack it prevents. Releases are published only from GitHub Actions through npm
+trusted publishing with provenance, from a release tag signed by a maintainer and
+approved by a second maintainer (see [GOVERNANCE.md](GOVERNANCE.md), Releases).
