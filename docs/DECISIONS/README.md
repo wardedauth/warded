@@ -11,6 +11,6 @@ New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md)
 | [0004](0004-stability-policy.md) | Stability policy | accepted |
 | [0005](0005-lint-with-oxlint.md) | Lint with oxlint | accepted |
 | [0006](0006-core-package-name.md) | Publish the core package as @warded/core | accepted |
-| [0007](0007-code-owner-review-for-critical-paths.md) | Require code-owner review for release- and security-critical paths | proposed |
-| [0008](0008-signed-tags-and-approved-releases.md) | Release from SSH-signed tags with a second maintainer's approval | proposed |
-| [0009](0009-npm-trusted-publisher.md) | Bind the npm trusted publisher to the protected environment | proposed |
+| [0007](0007-code-owner-review-for-critical-paths.md) | Require code-owner review for release- and security-critical paths | accepted |
+| [0008](0008-signed-tags-and-approved-releases.md) | Release from SSH-signed tags with a second maintainer's approval | accepted |
+| [0009](0009-npm-trusted-publisher.md) | Bind the npm trusted publisher to the protected environment | accepted |

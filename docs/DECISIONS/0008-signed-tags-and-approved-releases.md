@@ -1,5 +1,5 @@
 # 0008 — Release from SSH-signed tags with a second maintainer's approval
-Date: 2026-12-01 · Status: proposed
+Date: 2026-12-01 · Status: accepted
 
 ## Context
 
@@ -39,8 +39,9 @@ history of the release files.
 Proposed by Simon Kraus on 2026-12-01: the recommendation above, for signature
 format, signers, trigger, approval, and the approver's view.
 
-This ADR is open for comment for at least 7 days and is accepted by
-maintainer consensus, as described in [GOVERNANCE.md](../../GOVERNANCE.md).
+Accepted on 2026-12-01 by consensus of both maintainers. Both maintainers
+waived the 7-day comment period in pull request #7, because the project is
+pre-alpha.
 
 ## Consequences
 
