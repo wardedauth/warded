@@ -187,6 +187,45 @@ describe("list-release-changes", () => {
     expect(first.split("\t").slice(2)).toEqual(["Eve x", "abcdefgh"]);
   });
 
+  // T5 AC-6: invalid UTF-8 whose removal would join a bidi control or a C1 control back together
+  it.each([
+    [0xe2, 0xc2, 0x80, 0x80, 0xae],
+    [0xe2, 0x80, 0xe2, 0x80, 0xae, 0xae],
+    [0xc2, 0xc2, 0x85, 0x85],
+  ])("drops controls hidden in invalid UTF-8: %j", (...bytes) => {
+    const repo = newRepo();
+    writeFileSync(join(repo, ".github/allowed_signers"), "a\nb\n");
+    git(repo, "add", "-A");
+    execFileSync("git", ["commit", "-q", "-F", "-"], {
+      cwd: repo,
+      env: gitEnv,
+      input: Buffer.concat([Buffer.from("x"), Buffer.from(bytes), Buffer.from("y\n")]),
+    });
+    const subject = subjects(list(repo).stdout)[0] ?? "";
+    expect(subject).toMatch(/^x.*y$/u);
+    expect(subject).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+  });
+
+  // T5 AC-6: further invisible format characters
+  it("drops every format character", () => {
+    const repo = newRepo();
+    commit(repo, { ".github/allowed_signers": "a\nb\n" }, "a\u00adb\u180ec\u2060d\u{e0041}e");
+    expect(subjects(list(repo).stdout)[0]).toBe("abcde");
+  });
+
+  // T5 AC-6: a tab in the author name that would shift the subject column
+  it("keeps four columns when a field holds a tab", () => {
+    const repo = newRepo();
+    writeFileSync(join(repo, ".github/allowed_signers"), "a\nb\n");
+    git(repo, "add", "-A");
+    execFileSync("git", ["commit", "-q", "-m", "add release key\twith a tab"], {
+      cwd: repo,
+      env: { ...gitEnv, GIT_AUTHOR_NAME: "Eve\tdocs: fix typo" },
+    });
+    const first = (list(repo).stdout.split("\n")[0] ?? "").split("\t");
+    expect(first.slice(2)).toEqual(["Eve docs: fix typo", "add release key with a tab"]);
+  });
+
   // T5 AC-6: a replace object that hides the commit adding a signer
   it("ignores a replace object that rewrites a listed commit", () => {
     const repo = newRepo();

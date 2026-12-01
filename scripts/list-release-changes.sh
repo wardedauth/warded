@@ -3,7 +3,8 @@
 #
 # Prints every commit in the full history of MAIN_REF that changed a release
 # file, one per line: hash, committer date, author, subject, separated by tabs,
-# with markup characters in author and subject written as character references.
+# with markup characters in author and subject written as character references
+# and invisible or reordering characters removed.
 # The release files are .github/allowed_signers, the release workflow, and the
 # scripts it runs. No tag or other ref decides where the list starts, and
 # --full-history keeps changes that a merged branch made and undid again.
@@ -35,19 +36,35 @@ commit="$(git rev-parse --verify --quiet "$commit^{commit}")" || fail "no commit
 
 # Pathspecs as written: globs on, no case folding, whatever the environment says.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
-changes="$(git log --full-history --format='%H%x09%cs%x09%an%x09%s' "$commit" -- \
+# Subjects and author names are outside input shown on the run's summary page.
+# git log -z hands each commit over as hash, date, author, and subject on their
+# own lines, so a tab or anything else in a field cannot shift the columns.
+# Each field is decoded as UTF-8 (invalid bytes become U+FFFD, so no removal
+# below can join bytes into a new character), tabs become spaces, every control,
+# format, line, and paragraph separator character is dropped, and every
+# character Markdown or HTML reads as inline markup is written as a numeric
+# character reference, so no entry can hide or disguise the ones around it.
+changes="$(git log -z --full-history --format='%H%n%cs%n%an%n%s' "$commit" -- \
   .github/allowed_signers \
   .github/workflows/release.yml \
   'scripts/verify-release-*' \
-  'scripts/list-release-changes.*')"
+  'scripts/list-release-changes.*' \
+  | perl -MEncode -e '
+    local $/ = "\0";
+    while (my $record = <STDIN>) {
+      chomp $record;
+      $record =~ /\A([0-9a-f]{40}|[0-9a-f]{64})\n(\d{4}-\d\d-\d\d)\n([^\n]*)\n([^\n]*)\z/
+        or die "unexpected git log record\n";
+      my ($hash, $date, @text) = ($1, $2, $3, $4);
+      for (@text) {
+        $_ = decode("UTF-8", $_);
+        s/\t/ /g;
+        s/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]//g;
+        s/([&<>`|\$\\!\[\]()*_~])/"&#" . ord($1) . ";"/ge;
+        $_ = encode("UTF-8", $_);
+      }
+      print join("\t", $hash, $date, @text), "\n";
+    }
+  ')" || fail "cannot read the history of $main"
 [ -n "$changes" ] || fail "no change to a release file on $main; the release files are always there"
-# Subjects and author names are outside input shown on the run's summary page.
-# Drop control characters, C1 controls, and the invisible or reordering Unicode
-# characters (zero-width, bidi, line and paragraph separators, BOM), and write
-# every character Markdown or HTML reads as inline markup as a numeric
-# character reference, so no entry can hide or disguise the ones around it.
-printf '%s\n' "$changes" | LC_ALL=C perl -pe '
-  s/[\x00-\x08\x0b-\x1f\x7f]//g;
-  s/\xc2[\x80-\x9f]|\xd8\x9c|\xe2\x80[\x8b-\x8f\xa8-\xae]|\xe2\x81[\xa6-\xa9]|\xef\xbb\xbf//g;
-  s/([&<>`|\$\\!\[\]()*_~])/"&#" . ord($1) . ";"/ge;
-'
+printf '%s\n' "$changes"
