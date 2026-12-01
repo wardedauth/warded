@@ -1,0 +1,250 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// Attack tests for .github/workflows/release.yml: the invariants of the
+// release path that the file itself must keep. The check reads the workflow
+// line by line (no YAML dependency) and relies on its layout: jobs indented by
+// two spaces, steps by six. Each mutation below must be caught.
+
+const workflowPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".github", "workflows", "release.yml");
+
+interface Step {
+  uses: string | undefined;
+  run: string;
+  text: string;
+}
+
+interface Job {
+  name: string;
+  text: string;
+  steps: Step[];
+}
+
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
+function parseStep(lines: string[]): Step {
+  const text = lines.join("\n");
+  const uses = /^\s*(?:- )?uses:\s*(\S+)/m.exec(text)?.[1];
+  let run = "";
+  lines.forEach((line, i) => {
+    const m = /^(\s*)(- )?run:\s*(.*)$/.exec(line);
+    if (!m) return;
+    const keyIndent = (m[1] ?? "").length + (m[2] ? 2 : 0);
+    const value = m[3] ?? "";
+    if (/^[|>][-+]?\s*$/.test(value)) {
+      for (const next of lines.slice(i + 1)) {
+        if (next.trim() !== "" && indentOf(next) <= keyIndent) break;
+        run += `${next}\n`;
+      }
+    } else {
+      run += `${value}\n`;
+    }
+  });
+  return { uses, run, text };
+}
+
+function parseJobs(text: string): Job[] {
+  const lines = text.split("\n");
+  const start = lines.indexOf("jobs:");
+  const jobs: Job[] = [];
+  let current: { name: string; lines: string[] } | undefined;
+  const flush = () => {
+    if (!current) return;
+    const steps: Step[] = [];
+    let step: string[] | undefined;
+    for (const line of current.lines) {
+      if (/^ {6}- /.test(line)) {
+        if (step) steps.push(parseStep(step));
+        step = [line];
+      } else if (step) {
+        if (line.trim() !== "" && indentOf(line) < 6) {
+          steps.push(parseStep(step));
+          step = undefined;
+        } else step.push(line);
+      }
+    }
+    if (step) steps.push(parseStep(step));
+    jobs.push({ name: current.name, text: current.lines.join("\n"), steps });
+  };
+  for (const line of lines.slice(start + 1)) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (m) {
+      flush();
+      current = { name: m[1] ?? "", lines: [] };
+    } else if (current) current.lines.push(line);
+  }
+  flush();
+  return jobs;
+}
+
+const installs = /\b(?:pnpm|npm|yarn)\s+(?:install|i|ci|add|exec|dlx|run)\b|\bnpx\b|pnpm\/action-setup/;
+
+function stepIndex(job: Job, test: (s: Step) => boolean): number {
+  return job.steps.findIndex(test);
+}
+
+function violations(text: string): string[] {
+  const found: string[] = [];
+  const lines = text.split("\n");
+  const code = lines.filter((l) => !l.trimStart().startsWith("#"));
+  const on = lines.slice(lines.indexOf("on:"), lines.indexOf("on:") + 3).join("\n");
+  if (on !== "on:\n  release:\n    types: [published]" || lines[lines.indexOf("on:") + 3]?.startsWith(" ")) {
+    found.push("trigger: only a published release");
+  }
+  if (code.some((l) => /cache/.test(l) && !/^\s*package-manager-cache: false\s*$/.test(l))) {
+    found.push("cache: no actions cache");
+  }
+  if (code.some((l) => /secrets\.|NODE_AUTH_TOKEN|NPM_TOKEN|registry-url/.test(l))) {
+    found.push("secrets: no token in the run");
+  }
+  const jobs = parseJobs(text);
+  if (jobs.map((j) => j.name).join(",") !== "check,build,publish") found.push("jobs: check, build, publish");
+  for (const job of jobs) {
+    for (const step of job.steps) {
+      if (step.run.includes("${{")) found.push(`${job.name}: no expression inside a run block`);
+      for (const line of step.run.split("\n")) {
+        for (const m of line.matchAll(/\$\{?TAG\b/g)) {
+          const quotes = (line.slice(0, m.index).match(/(?<!\\)"/g) ?? []).length;
+          if (quotes % 2 === 0) found.push(`${job.name}: TAG unquoted`);
+        }
+      }
+      if (step.uses && !/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(step.uses)) {
+        found.push(`${job.name}: action not pinned to a commit SHA: ${step.uses}`);
+      }
+    }
+    if (!/^ {4}env:\n {6}TAG: \$\{\{ github\.event\.release\.tag_name \}\}$/m.test(job.text)) {
+      found.push(`${job.name}: TAG comes from the release event`);
+    }
+    const checkout = job.steps[0];
+    if (
+      !checkout?.uses?.startsWith("actions/checkout@") ||
+      !/ref: \$\{\{ github\.sha \}\}/.test(checkout.text) ||
+      !/fetch-depth: 0/.test(checkout.text) ||
+      !/persist-credentials: false/.test(checkout.text)
+    ) {
+      found.push(`${job.name}: checks out github.sha with full history`);
+    }
+    const tagCheck = stepIndex(
+      job,
+      (s) =>
+        s.run.includes('"+refs/heads/main:refs/remotes/origin/main"') &&
+        s.run.includes('scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main'),
+    );
+    const firstSetup = stepIndex(job, (s) => (s.uses ?? "").startsWith("actions/setup-node@") || installs.test(s.uses ?? "") || installs.test(s.run));
+    if (tagCheck < 0 || (firstSetup >= 0 && firstSetup < tagCheck)) found.push(`${job.name}: tag check before any setup or install`);
+    const idToken = /id-token:/.test(job.text);
+    if (job.name !== "publish" && idToken) found.push(`${job.name}: no id-token`);
+    if (job.name === "check" && stepIndex(job, (s) => s.run.includes("scripts/list-release-changes.sh refs/remotes/origin/main")) < 0) {
+      found.push("check: lists the release-file changes");
+    }
+    if (job.name === "publish") {
+      if (!/^ {6}id-token: write\b/m.test(job.text)) found.push("publish: id-token write");
+      if (!/^ {4}environment: npm-publish\s*$/m.test(job.text)) found.push("publish: environment npm-publish");
+      for (const step of job.steps) {
+        if (step.uses && !step.uses.startsWith("actions/")) found.push(`publish: GitHub-owned actions only: ${step.uses}`);
+        if (installs.test(step.uses ?? "") || installs.test(step.run)) found.push("publish: installs nothing");
+      }
+      const tarballCheck = stepIndex(job, (s) => s.run.includes("scripts/verify-release-tarball.sh"));
+      const publish = stepIndex(job, (s) => /\bnpm publish\b/.test(s.run));
+      if (tarballCheck < 0 || tarballCheck < tagCheck || publish < tarballCheck) {
+        found.push("publish: tag check, then tarball check, then publish");
+      }
+      if (publish >= 0 && !/--ignore-scripts/.test(job.steps[publish]?.run ?? "")) found.push("publish: --ignore-scripts");
+    }
+  }
+  return found;
+}
+
+const workflow = readFileSync(workflowPath, "utf8");
+
+function mutate(from: string | RegExp, to: string): string {
+  const next = workflow.replace(from, to);
+  expect(next).not.toBe(workflow);
+  return next;
+}
+
+describe("release.yml", () => {
+  // T5 AC-7: the workflow as committed keeps every invariant.
+  it("keeps every invariant of the release path", () => {
+    expect(violations(workflow)).toEqual([]);
+  });
+
+  // T5 AC-7: an expression of outside input inside a run block is caught.
+  it("refuses an expression inside a run block", () => {
+    const text = mutate("      - run: pnpm lint\n", '      - run: echo "${{ github.event.release.name }}"\n');
+    expect(violations(text)).toContain("check: no expression inside a run block");
+  });
+
+  // T5 AC-7: the tag name is always quoted.
+  it("refuses an unquoted tag name", () => {
+    const text = mutate('scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main', "scripts/verify-release-tag.sh $TAG refs/remotes/origin/main");
+    expect(violations(text)).toContain("check: TAG unquoted");
+  });
+
+  // T5 AC-7: only a published release starts the workflow.
+  it("refuses another trigger", () => {
+    const text = mutate("    types: [published]\n", "    types: [published]\n  push:\n");
+    expect(violations(text)).toContain("trigger: only a published release");
+  });
+
+  // T5 AC-7: only the publish job has an OIDC token.
+  it("refuses id-token in the build job", () => {
+    const text = mutate(/(  build:[\s\S]*?permissions:\n      contents: read\n)/, "$1      id-token: write\n");
+    expect(violations(text)).toContain("build: no id-token");
+  });
+
+  // T5 AC-7: no actions cache.
+  it("refuses a cache", () => {
+    const text = mutate(/package-manager-cache: false/, "cache: pnpm");
+    expect(violations(text)).toContain("cache: no actions cache");
+  });
+
+  // T5 AC-7: every action is pinned to a commit SHA.
+  it("refuses an action pinned to a tag", () => {
+    const text = mutate(/actions\/upload-artifact@[0-9a-f]{40}/, "actions/upload-artifact@v7");
+    expect(violations(text)).toContain("build: action not pinned to a commit SHA: actions/upload-artifact@v7");
+  });
+
+  // T5 AC-7: the publish job runs only GitHub-owned actions and installs nothing.
+  it("refuses a third-party action or an install in the publish job", () => {
+    const thirdParty = mutate(/(publish:[\s\S]*?)actions\/setup-node@/, "$1someone/setup-node@");
+    expect(violations(thirdParty)).toContain(
+      `publish: GitHub-owned actions only: ${/someone\/setup-node@[0-9a-f]{40}/.exec(thirdParty)?.[0]}`,
+    );
+    const install = mutate("      - name: Check the tarball\n", "      - run: npm ci\n      - name: Check the tarball\n");
+    expect(violations(install)).toContain("publish: installs nothing");
+  });
+
+  // T5 AC-7: the tag check runs before any install, and again in the publish job.
+  it("refuses an install before the tag check", () => {
+    const text = mutate(/(  check:[\s\S]*?fetch-depth: 0\n)/, "$1\n      - run: pnpm install --frozen-lockfile\n");
+    expect(violations(text)).toContain("check: tag check before any setup or install");
+    const noRecheck = mutate("scripts/verify-release-tag.sh \"$TAG\" refs/remotes/origin/main\n\n      - uses: actions/download-artifact", "true\n\n      - uses: actions/download-artifact");
+    expect(violations(noRecheck)).toContain("publish: tag check before any setup or install");
+  });
+
+  // T5 AC-7: every job checks out the commit of the release event.
+  it("refuses a checkout of the tag by name", () => {
+    const text = mutate(/(  build:[\s\S]*?)ref: \$\{\{ github\.sha \}\}/, "$1ref: ${{ github.ref }}");
+    expect(violations(text)).toContain("build: checks out github.sha with full history");
+  });
+
+  // T5 AC-7: publish without lifecycle scripts, after the tarball check, in the environment.
+  it("refuses a publish without --ignore-scripts, the tarball check, or the environment", () => {
+    expect(violations(mutate(" --ignore-scripts", ""))).toContain("publish: --ignore-scripts");
+    expect(violations(mutate("environment: npm-publish", "environment: other"))).toContain("publish: environment npm-publish");
+    expect(violations(mutate(/run: scripts\/verify-release-tarball\.sh .*/, "run: true"))).toContain(
+      "publish: tag check, then tarball check, then publish",
+    );
+  });
+
+  // T5 AC-7: no npm token or other secret reaches the run.
+  it("refuses a token", () => {
+    const text = mutate("      - name: Publish to npm\n", "      - name: Publish to npm\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n");
+    expect(violations(text)).toContain("secrets: no token in the run");
+  });
+});
