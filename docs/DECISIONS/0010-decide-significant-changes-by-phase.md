@@ -1,5 +1,5 @@
 # 0010 — Decide significant changes by project phase
-Date: 2026-12-01 · Status: proposed
+Date: 2026-12-01 · Status: accepted
 
 ## Context
 
@@ -72,9 +72,9 @@ Option A, with the boundary defined by the exported `status`:
 
 Proposed by Simon Kraus on 2026-12-01: the recommendation above.
 
-This ADR changes the governance, so it is open for comment for at least 7 days and
-needs the agreement of all maintainers, as [GOVERNANCE.md](../../GOVERNANCE.md) requires
-today.
+Accepted on 2026-12-01 by consensus of both maintainers. Both maintainers
+waived the 7-day comment period in pull request #9, because the project is
+pre-alpha.
 
 ## Consequences
 
