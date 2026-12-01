@@ -14,6 +14,9 @@ interface Step {
   uses: string | undefined;
   run: string;
   text: string;
+  // The run block is neither a literal block (|) nor a plain scalar on one
+  // line, so YAML may fold or join its lines in ways this reader does not.
+  otherScalar: boolean;
 }
 
 interface Job {
@@ -30,21 +33,27 @@ function parseStep(lines: string[]): Step {
   const text = lines.join("\n");
   const uses = /^\s*(?:- )?uses:\s*(\S+)/m.exec(text)?.[1];
   let run = "";
+  let otherScalar = false;
   lines.forEach((line, i) => {
-    const m = /^(\s*)(- )?run:\s*(.*)$/.exec(line);
+    const m = /^(\s*)(- )?run\s*:\s*(.*)$/.exec(line);
     if (!m) return;
     const keyIndent = (m[1] ?? "").length + (m[2] ? 2 : 0);
-    const value = m[3] ?? "";
-    if (/^[|>][-+]?\s*$/.test(value)) {
-      for (const next of lines.slice(i + 1)) {
-        if (next.trim() !== "" && indentOf(next) <= keyIndent) break;
-        run += `${next}\n`;
-      }
+    const value = (m[3] ?? "").trim();
+    const deeper: string[] = [];
+    for (const next of lines.slice(i + 1)) {
+      if (next.trim() !== "" && indentOf(next) <= keyIndent) break;
+      deeper.push(next);
+    }
+    if (value === "|") {
+      run += deeper.map((l) => `${l}\n`).join("");
     } else {
-      run += `${value}\n`;
+      // A plain scalar on one line; anything else (>, |-, quotes, a
+      // continuation line) counts as another form, and its lines are kept.
+      if (value === "" || /^[|>"'&*!]/.test(value) || deeper.some((l) => l.trim() !== "")) otherScalar = true;
+      run += [value, ...deeper].map((l) => `${l}\n`).join("");
     }
   });
-  return { uses, run, text };
+  return { uses, run, text, otherScalar };
 }
 
 function parseJobs(text: string): Job[] {
@@ -175,7 +184,9 @@ function violations(text: string): string[] {
   const jobs = parseJobs(text);
   // Keys only in plain spelling outside run blocks, so no quoted or flow-style
   // key hides from the checks here.
+  if (jobs.some((j) => j.steps.some((st) => st.otherScalar))) found.push("run: a literal block or one plain line");
   const runLines = new Set(jobs.flatMap((j) => j.steps.flatMap((st) => st.run.split("\n"))));
+  if (code.some((l) => !runLines.has(l) && /^\s*(?:- )?[\w-]+\s+:(?:\s|$)/.test(l))) found.push("keys: plain spelling only");
   if (code.some((l) => !runLines.has(l) && (/^\s*(?:- )?["'][^"']+["']\s*:/.test(l) || /^\s*(?:- )?\{/.test(l)))) {
     found.push("keys: plain spelling only");
   }
@@ -459,6 +470,19 @@ describe("release.yml", () => {
       "      - name: Verify the signed release tag after the approval\n        working-directory: /tmp/other\n",
     );
     expect(violations(tagElsewhere)).toContain("publish: tag check runs in the checkout");
+  });
+
+  // T5 AC-7: no YAML scalar form folds or joins the lines of a check.
+  it("refuses folded, continued, or quoted run blocks and keys with a space before the colon", () => {
+    const continued = mutate(/(run: scripts\/verify-release-tarball\.sh .*\n)/, "$1          || true\n");
+    expect(violations(continued)).toContain("run: a literal block or one plain line");
+    expect(violations(continued)).toContain("publish: tarball check runs exactly the check");
+    const folded = mutate(/(  build:[\s\S]*?- name: Verify the signed release tag\n        run: )\|/, "$1>");
+    expect(violations(folded)).toContain("run: a literal block or one plain line");
+    const quoted = mutate("      - run: pnpm lint\n", '      - run: "pnpm lint"\n');
+    expect(violations(quoted)).toContain("run: a literal block or one plain line");
+    const spaced = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        continue-on-error : true\n");
+    expect(violations(spaced)).toContain("keys: plain spelling only");
   });
 
   // T5 AC-7: build and publish run only after the job before them succeeded.
