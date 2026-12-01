@@ -1,6 +1,7 @@
-# Release- and security-critical paths (ADR 0007). The branch ruleset on main
-# requires an approving review from a code owner, given after the last push,
-# for every pull request that changes one of them; other changes need none.
+# Release- and security-critical paths (ADR 0007, ADR 0011). The branch
+# ruleset on main requires an approving review from a code owner, given after
+# the last push, for every pull request that changes one of them; other
+# changes need none.
 # The team "maintainers" of the wardedauth organization lists the maintainers
 # in GOVERNANCE.md. Keep this list accurate when a path becomes release- or
 # security-relevant.
@@ -16,3 +17,13 @@
 /docs/quality/              @wardedauth/maintainers
 /GOVERNANCE.md              @wardedauth/maintainers
 /SECURITY.md                @wardedauth/maintainers
+
+# Build configuration: it decides what the build puts into dist/ and the
+# package, and which Node.js runs the release jobs (ADR 0011).
+/tsconfig*.json             @wardedauth/maintainers
+/packages/*/tsconfig*.json  @wardedauth/maintainers
+/.nvmrc                     @wardedauth/maintainers
+/.npmrc                     @wardedauth/maintainers
+/packages/*/.npmrc          @wardedauth/maintainers
+/LICENSE                    @wardedauth/maintainers
+/NOTICE                     @wardedauth/maintainers
