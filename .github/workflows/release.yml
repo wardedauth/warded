@@ -1,0 +1,206 @@
+# Publishes @warded/core to npm when a GitHub release is published. The
+# runbook is in GOVERNANCE.md (Releases); the trust boundary and the settings
+# this file depends on are in docs/security/threat-model.md (section 3).
+#
+# - Every job checks out the commit of the release event and fetches the tag
+#   and main fresh, then runs scripts/verify-release-tag.sh: the tag must be an
+#   annotated, SSH-signed vX.Y.Z tag on main, signed by a key in
+#   .github/allowed_signers as it is on main, and equal to v plus the package
+#   version. Nothing is installed before that passes.
+# - "check" lists every change to the release files on the run's summary page,
+#   then runs lint, typecheck, and tests. "build" only builds and packs. Neither
+#   has an OIDC token.
+# - "publish" waits in the environment npm-publish for a second maintainer,
+#   checks the tag again after the approval, installs nothing, runs only
+#   GitHub-owned actions, checks the tarball against the tag of the event, and
+#   publishes it through npm trusted publishing (no npm token).
+#
+# The tag name comes from whoever published the release. It reaches steps only
+# through the environment variable TAG, always quoted; no expression appears
+# inside a run block. No actions cache is used.
+#
+# Each action is pinned to the commit its upstream tag (named in the comment)
+# points to, checked with "gh api repos/OWNER/REPO/git/ref/tags/TAG" (peeling
+# annotated tags), so no commit from a fork can stand in for it. Update a pin
+# only the same way.
+#
+# This file runs from the tagged commit, so it cannot protect itself against a
+# changed copy on another commit. The settings in the threat model carry that.
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify the signed release tag
+        run: |
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
+
+      # For the approver: every commit on main that changed a release file.
+      # The script escapes author and subject; one entry per list item.
+      - name: List the changes to the release files
+        run: |
+          changes="$(scripts/list-release-changes.sh refs/remotes/origin/main)"
+          {
+            echo "## Changes to the release files on main"
+            echo
+            echo "Every commit on main that changed .github/allowed_signers, the release workflow, or a release script. Confirm on GitHub that all maintainers agreed to each one since the last release."
+            echo
+            while IFS=$'\t' read -r hash date author subject; do
+              # shellcheck disable=SC2016 # the backticks are Markdown
+              printf -- '- `%s` %s %s: %s\n' "$hash" "$date" "$author" "$subject"
+            done <<<"$changes"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      # Reads the pnpm version from "packageManager" in package.json; no cache.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No registry-url: it would set up NODE_AUTH_TOKEN. No cache.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  build:
+    needs: check
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify the signed release tag
+        run: |
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Pack the package
+        id: pack
+        working-directory: packages/warded
+        run: |
+          mkdir "$RUNNER_TEMP/dist"
+          npm pack --pack-destination "$RUNNER_TEMP/dist"
+          tarball="$RUNNER_TEMP/dist/warded-core-${TAG#v}.tgz"
+          sha256="$(sha256sum "$tarball" | cut -d' ' -f1)"
+          echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
+          echo "$tarball $sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      # For the release scripts only; nothing from the repository is installed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      # The approval may come hours after the build: a key removed from main
+      # or a tag moved in the meantime stops the run here.
+      - name: Verify the signed release tag after the approval
+        run: |
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/dist
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # The build job ran development tools, so its tarball is not trusted on
+      # its own: name, form, and manifest must match the tag of the event.
+      - name: Check the tarball
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: scripts/verify-release-tarball.sh "$RUNNER_TEMP/dist" "$TAG" "warded-core-${TAG#v}.tgz" "$SHA256"
+
+      - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
+        run: |
+          need=11.5.1
+          have="$(npm --version)"
+          if [ "$(printf '%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
+            echo "npm $have is too old for trusted publishing (needs $need)" >&2
+            exit 1
+          fi
+
+      # Run from the artifact directory, outside the repository, so no
+      # repository .npmrc applies. npm adds provenance.
+      - name: Publish to npm
+        working-directory: ${{ runner.temp }}/dist
+        run: |
+          npm publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \
+            --provenance --ignore-scripts --registry https://registry.npmjs.org/

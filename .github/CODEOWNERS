@@ -1,15 +1,18 @@
-# Code owners are asked to review every change to these paths. The team
-# "maintainers" of the wardedauth organization lists the maintainers in
-# GOVERNANCE.md.
+# Release- and security-critical paths (ADR 0007). The branch ruleset on main
+# requires an approving review from a code owner, given after the last push,
+# for every pull request that changes one of them; other changes need none.
+# The team "maintainers" of the wardedauth organization lists the maintainers
+# in GOVERNANCE.md. Keep this list accurate when a path becomes release- or
+# security-relevant.
 
-*                       @wardedauth/maintainers
-
-# Security-critical areas. GitHub requests a code owner review; the branch
-# rules do not require an approval yet (see docs/security/threat-model.md).
-/packages/*/src/        @wardedauth/maintainers
-/.github/               @wardedauth/maintainers
-/pnpm-workspace.yaml    @wardedauth/maintainers
-/pnpm-lock.yaml         @wardedauth/maintainers
-/SECURITY.md            @wardedauth/maintainers
-/docs/quality/          @wardedauth/maintainers
-/docs/security/         @wardedauth/maintainers
+/.github/                   @wardedauth/maintainers
+/scripts/                   @wardedauth/maintainers
+/package.json               @wardedauth/maintainers
+/packages/*/package.json    @wardedauth/maintainers
+/pnpm-workspace.yaml        @wardedauth/maintainers
+/pnpm-lock.yaml             @wardedauth/maintainers
+/packages/*/src/            @wardedauth/maintainers
+/docs/security/             @wardedauth/maintainers
+/docs/quality/              @wardedauth/maintainers
+/GOVERNANCE.md              @wardedauth/maintainers
+/SECURITY.md                @wardedauth/maintainers

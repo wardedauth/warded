@@ -45,13 +45,83 @@ provider responses (including ID tokens), database rows read back, plugin return
 ### Build and release
 
 The release path is a trust boundary of its own: release tags, the CI runner, the npm
-publishing credential, and the approval of a second maintainer. It is designed together
-with the release workflow in [issue #2](https://github.com/wardedauth/warded/issues/2);
-its diagram, the settings it depends on, and its invariants are added here with that
-change. Until then no release is published from this repository.
+publishing credential, and the approval of a second maintainer. The runbook is in
+`GOVERNANCE.md` (Releases); the workflow is
+[`.github/workflows/release.yml`](../../.github/workflows/release.yml).
 
-Until then, and after it, the npm side holds these settings, checked by a maintainer
-after every change to them and to the list of maintainers:
+```
+Maintainer ──signed tag vX.Y.Z on main, GitHub release──▶  GitHub (tag ruleset)
+                                   │
+                                   ▼
+                     job "check" (no OIDC token)
+                     tag check, release-change listing, lint, typecheck, tests
+                                   │
+                                   ▼
+                     job "build" (no OIDC token)
+                     tag check, frozen install, build, pack ──▶ tarball + SHA-256
+                                   │
+                                   ▼
+                     job "publish" (environment npm-publish, waits for a second
+                     maintainer; installs nothing; GitHub-owned actions only)
+                     tag check again, tarball check against the tag ──▶ OIDC token
+                     ──▶ npm trusted publishing (provenance) ──▶ npm registry
+```
+
+**Trusted:** `.github/allowed_signers` on `main`, the root of trust, changed only through
+a pull request with a code owner's approval (ADR 0007); the signers' private keys;
+GitHub (runners, rulesets, environments) and the npm registry; the GitHub-owned actions,
+pinned to the commit their upstream tag names.
+
+**Untrusted:** the tag name (outside input, passed only through an environment variable,
+quoted); dependencies, development tools, and the third-party action that sets up pnpm
+(check and build jobs only); anything not on `main`; the build job's outputs, which the
+publish job checks against the tag from the release event.
+
+**Not checked:** the package contents. The tarball check proves name, version, and
+archive form, not what `dist/` holds; the contents are trusted to the build job's frozen
+lockfile, so a compromised development tool there could change them unnoticed.
+
+`release.yml` runs from the tagged commit, so its own checks cannot stop a changed copy
+on a tag outside `main`. The settings below carry that part: only the environment
+`npm-publish` can publish, and its approver checks that the tag is on `main`.
+
+Settings the release depends on, checked by a maintainer after every change to them and
+by the approver of every release:
+
+- tag ruleset: only repository admins create, move, or delete `v*` tags;
+- branch ruleset on `main`: changes only through pull requests with green checks, an
+  approving code-owner review for the paths in `.github/CODEOWNERS`, given after the
+  last push; no force pushes, no deletion, an empty bypass list;
+- environment `npm-publish`: the maintainers are the required reviewers, the person who
+  started the run cannot approve it, administrators cannot bypass it, and only `v*` tags
+  can deploy to it;
+- npm: the trusted publisher of `@warded/core` is `wardedauth/warded`, workflow
+  `release.yml`, environment `npm-publish`, set only after the environment is
+  protected; no other trusted publisher exists for any `@warded` package.
+
+Remaining risk: a repository admin can change these settings. Each change is in the
+organization's audit log, and the approver checks the settings before approving; with
+two maintainers, both accounts must be compromised to publish unnoticed.
+
+Release invariants (attack tests in `scripts/test/`; the rest is checked by review of
+`release.yml` and shown by the first release):
+
+1. Only a published release starts the workflow. Every job, and the publish job again
+   after the approval, accepts only an annotated `vX.Y.Z` tag on `main`, SSH-signed by a
+   key in `.github/allowed_signers` on `main`, whose commit is checked out and whose
+   package version equals the tag (`verify-release-tag.test.ts`).
+2. Nothing is installed or built before the tag check passes.
+3. Only the publish job has an OIDC token. It installs nothing and runs only GitHub-owned
+   actions pinned to a commit SHA; no job holds an npm token or another secret.
+4. The publish job publishes only a tarball that holds `@warded/core` at the version of
+   the tag, in the plain archive form `npm pack` writes, with the handed-over hash
+   (`verify-release-tarball.test.ts`).
+5. The approver sees every change to the release files in the full history of `main`
+   (`list-release-changes.test.ts`) and is never the person who started the run or
+   signed the tag.
+
+The npm side holds these settings, checked by a maintainer after every change to them
+and to the list of maintainers:
 
 - the npm organization `warded` owns the scope `@warded` and its packages, starting with
   `@warded/core` (ADR 0006); its members, in every role and every team, are only the
@@ -61,7 +131,9 @@ after every change to them and to the list of maintainers:
   exists only once a package does; so no maintainer holds an npm token that can write
   to `@warded` (no classic token, no granular token with write access), and a manual
   publish uses an interactive login with two-factor authentication that is logged out
-  right after;
+  right after; npm shows a member's tokens only to that member, so each maintainer
+  checks their own with `npm token list` after every login and when the list of
+  maintainers changes;
 - every `@warded/*` package has publishing access "Require two-factor authentication and
   disallow tokens", set right after its first publish, so a leaked token cannot publish
   to an existing package;
@@ -71,11 +143,9 @@ after every change to them and to the list of maintainers:
   above can only be set after it;
 - the unscoped name `warded` is not ours: npm refused it on 2026-11-30 as too similar
   to another package, a check the project does not control. Both READMEs name
-  `@warded/core` as the only official name; a maintainer looks up `warded` on npm with
-  every release and reports a package that pretends to be Warded to npm;
-- no trusted publisher is configured for any `@warded` package until the release
-  workflow (issue #2) is merged, so no workflow can publish with an OIDC token before
-  its checks and the required code owner approval on `main` exist.
+  `@warded/core` as the only official name; once a month and with every release, a
+  maintainer looks up `warded` and the packages in the scope `@warded` on npm and
+  reports a package that pretends to be Warded to npm.
 
 CI on pull requests runs untrusted code (dependencies, development tools, the change
 itself) with read-only permissions and no secrets.
@@ -102,6 +172,6 @@ These must hold in every release. Each needs at least one test that tries to bre
 - [ ] Session storage defaults for edge runtimes without a database connection
 - [ ] Key rotation strategy for signing keys
 - [ ] Plugin permission model (capabilities vs. trust levels)
-- [ ] Require an approving review from a code owner on `main` (at least for
-      `.github/`) once both maintainers review regularly. This is a precondition for
-      merging the release workflow (issue #2): its root of trust is a file on `main`.
+- [x] Require an approving review from a code owner on `main`: settled by ADR 0007.
+      The branch ruleset requires it for the release- and security-critical paths in
+      `.github/CODEOWNERS`, set before the release workflow was merged.
