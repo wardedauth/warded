@@ -173,6 +173,12 @@ function violations(text: string): string[] {
   }
   if (code.some((l) => /GITHUB_ENV|GITHUB_PATH/.test(l))) found.push("env: no step writes GITHUB_ENV or GITHUB_PATH");
   const jobs = parseJobs(text);
+  // Keys only in plain spelling outside run blocks, so no quoted or flow-style
+  // key hides from the checks here.
+  const runLines = new Set(jobs.flatMap((j) => j.steps.flatMap((st) => st.run.split("\n"))));
+  if (code.some((l) => !runLines.has(l) && (/^\s*(?:- )?["'][^"']+["']\s*:/.test(l) || /^\s*(?:- )?\{/.test(l)))) {
+    found.push("keys: plain spelling only");
+  }
   if (jobs.map((j) => j.name).join(",") !== "check,build,publish") found.push("jobs: check, build, publish");
   for (const job of jobs) {
     for (const step of job.steps) {
@@ -218,6 +224,7 @@ function violations(text: string): string[] {
       if (guard < 0 || guard > fetch) found.push(`${job.name}: tag form checked before the fetch`);
       if (!failsClosed(tagStep)) found.push(`${job.name}: tag check fails closed`);
       if (/^\s*env:/m.test(tagStep.text)) found.push(`${job.name}: tag check has no env of its own`);
+      if (/^\s*working-directory:/m.test(tagStep.text)) found.push(`${job.name}: tag check runs in the checkout`);
       if (commands(tagStep.run).join("\n") !== tagCheckCommands.join("\n")) {
         found.push(`${job.name}: tag check runs exactly the guard, the fetch, and the check`);
       }
@@ -250,6 +257,7 @@ function violations(text: string): string[] {
       if (tarballStep && block(tarballStep.text.split("\n"), /^\s*env:/)?.slice(1).map((l) => l.trim().split(":")[0]).join(",") !== "SHA256") {
         found.push("publish: tarball check gets only SHA256 from its env");
       }
+      if (tarballStep && /^\s*working-directory:/m.test(tarballStep.text)) found.push("publish: tarball check runs in the checkout");
       if (tarballStep && commands(tarballStep.run).join("\n") !== tarballCheckCommands.join("\n")) {
         found.push("publish: tarball check runs exactly the check");
       }
@@ -438,6 +446,19 @@ describe("release.yml", () => {
     expect(violations(tarballEnv)).toContain("publish: tarball check gets only SHA256 from its env");
     const githubEnv = mutate("      - name: Check the tarball\n", '      - run: echo "TAG=v0.0.1" >>"$GITHUB_ENV"\n      - name: Check the tarball\n');
     expect(violations(githubEnv)).toContain("env: no step writes GITHUB_ENV or GITHUB_PATH");
+  });
+
+  // T5 AC-7: no quoted key or other directory takes a check out of the rules above.
+  it("refuses quoted keys and a check outside the checkout", () => {
+    const quoted = mutate("      - name: Check the tarball\n", '      - name: Check the tarball\n        "continue-on-error": true\n');
+    expect(violations(quoted)).toContain("keys: plain spelling only");
+    const elsewhere = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        working-directory: /tmp/other\n");
+    expect(violations(elsewhere)).toContain("publish: tarball check runs in the checkout");
+    const tagElsewhere = mutate(
+      "      - name: Verify the signed release tag after the approval\n",
+      "      - name: Verify the signed release tag after the approval\n        working-directory: /tmp/other\n",
+    );
+    expect(violations(tagElsewhere)).toContain("publish: tag check runs in the checkout");
   });
 
   // T5 AC-7: build and publish run only after the job before them succeeded.
