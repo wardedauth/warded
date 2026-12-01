@@ -1,7 +1,7 @@
 # Decisions
 
 Architecture Decision Records, as described in [ADR 0001](0001-record-architecture-decisions.md).
-New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md).
+New decisions go through the process for significant changes in [GOVERNANCE.md](../../GOVERNANCE.md).
 
 | ADR | Title | Status |
 |---|---|---|
@@ -14,3 +14,4 @@ New decisions go through the RFC process in [GOVERNANCE.md](../../GOVERNANCE.md)
 | [0007](0007-code-owner-review-for-critical-paths.md) | Require code-owner review for release- and security-critical paths | accepted |
 | [0008](0008-signed-tags-and-approved-releases.md) | Release from SSH-signed tags with a second maintainer's approval | accepted |
 | [0009](0009-npm-trusted-publisher.md) | Bind the npm trusted publisher to the protected environment | accepted |
+| [0010](0010-decide-significant-changes-by-phase.md) | Decide significant changes by project phase | accepted |
