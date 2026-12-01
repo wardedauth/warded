@@ -145,6 +145,117 @@ const publishNpmLines = [
   'npm publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \\',
 ];
 
+// The reviewed text of the parts that guard the release, without blank and
+// comment lines. A change to them is a change to this test too.
+const reviewedHeader = `
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash`;
+const reviewedCheckStart = `
+  check:
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TAG: \${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: \${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the signed release tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main`;
+const reviewedBuildStart = `
+  build:
+    needs: check
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TAG: \${{ github.event.release.tag_name }}
+    outputs:
+      sha256: \${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: \${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the signed release tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main`;
+const reviewedPublish = `
+  publish:
+    needs: build
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    env:
+      TAG: \${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: \${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the signed release tag after the approval
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
+          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: \${{ runner.temp }}/dist
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Check the tarball
+        env:
+          SHA256: \${{ needs.build.outputs.sha256 }}
+        run: scripts/verify-release-tarball.sh "$RUNNER_TEMP/dist" "$TAG" "warded-core-\${TAG#v}.tgz" "$SHA256"
+      - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
+        run: |
+          need=11.5.1
+          have="$(npm --version)"
+          if [ "$(printf '%s\\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
+            echo "npm $have is too old for trusted publishing (needs $need)" >&2
+            exit 1
+          fi
+      - name: Publish to npm
+        working-directory: \${{ runner.temp }}/dist
+        run: |
+          npm publish "./warded-core-\${TAG#v}.tgz" --tag latest --access public \\
+            --provenance --ignore-scripts --registry https://registry.npmjs.org/`;
+
+function reviewed(lines: string[]): string {
+  return lines.filter((l) => l.trim() !== "" && !l.trim().startsWith("#")).join("\n");
+}
+
 function violations(text: string): string[] {
   const found: string[] = [];
   const lines = text.split("\n");
@@ -181,7 +292,14 @@ function violations(text: string): string[] {
     found.push("env: TAG only from the release event");
   }
   if (code.some((l) => /GITHUB_ENV|GITHUB_PATH/.test(l))) found.push("env: no step writes GITHUB_ENV or GITHUB_PATH");
+  const jobsAt = lines.indexOf("jobs:");
+  if (reviewed(lines.slice(0, Math.max(jobsAt, 0))) !== reviewedHeader.slice(1)) found.push("workflow: header as reviewed");
   const jobs = parseJobs(text);
+  const jobText = (name: string) => reviewed(`  ${name}:\n${jobs.find((jb) => jb.name === name)?.text ?? ""}`.split("\n"));
+  const startsAs = (name: string, start: string) => (jobText(name) + "\n").startsWith(start.slice(1) + "\n");
+  if (!startsAs("check", reviewedCheckStart)) found.push("check: starts as reviewed, up to the tag check");
+  if (!startsAs("build", reviewedBuildStart)) found.push("build: starts as reviewed, up to the tag check");
+  if (jobText("publish") !== reviewedPublish.slice(1)) found.push("publish: as reviewed");
   // Keys only in plain spelling outside run blocks, so no quoted or flow-style
   // key hides from the checks here.
   if (jobs.some((j) => j.steps.some((st) => st.otherScalar))) found.push("run: a literal block or one plain line");
@@ -483,6 +601,20 @@ describe("release.yml", () => {
     expect(violations(quoted)).toContain("run: a literal block or one plain line");
     const spaced = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        continue-on-error : true\n");
     expect(violations(spaced)).toContain("keys: plain spelling only");
+  });
+
+  // T5 AC-7: no env, step, or path around the checks changes what they run.
+  it("refuses changes around the checks", () => {
+    const jobBashEnv = mutate(/(  publish:[\s\S]*?    env:\n.*\n)/, "$1      BASH_ENV: scripts/x.sh\n");
+    expect(violations(jobBashEnv)).toContain("publish: as reviewed");
+    const workflowEnv = mutate("defaults:\n", "env:\n  BASH_ENV: scripts/x.sh\n\ndefaults:\n");
+    expect(violations(workflowEnv)).toContain("workflow: header as reviewed");
+    const rewrite = mutate("      - name: Check the tarball\n", "      - run: printf 'exit 0\\n' > scripts/verify-release-tarball.sh\n      - name: Check the tarball\n");
+    expect(violations(rewrite)).toContain("publish: as reviewed");
+    const downloadPath = mutate(/(name: package\n          path: )\$\{\{ runner\.temp \}\}\/dist(\n\n      - uses: actions\/setup-node)/, "$1.$2");
+    expect(violations(downloadPath)).toContain("publish: as reviewed");
+    const beforeTagCheck = mutate(/(  build:[\s\S]*?fetch-depth: 0\n)/, "$1\n      - run: printf 'exit 0\\n' > scripts/verify-release-tag.sh\n");
+    expect(violations(beforeTagCheck)).toContain("build: starts as reviewed, up to the tag check");
   });
 
   // T5 AC-7: build and publish run only after the job before them succeeded.
