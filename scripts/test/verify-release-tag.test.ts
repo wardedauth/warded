@@ -105,7 +105,7 @@ function signedTag(repo: string, name: string, key: string, target = "HEAD"): vo
 
 type Result = { status: number | null; stderr: string };
 
-function check(repo: string, tag: string, main = "main", env: NodeJS.ProcessEnv = gitEnv): Result {
+function check(repo: string, tag: string, main = "refs/heads/main", env: NodeJS.ProcessEnv = gitEnv): Result {
   const run = spawnSync("bash", [script, tag, main], {
     cwd: repo,
     env: { ...env, TMPDIR: work },
@@ -134,7 +134,7 @@ function verifyWithStubs(repo: string, tag: string): { git: string; result: Resu
   spawnSync("git", ["verify-tag", tag], { cwd: repo, env: stub.env });
   const called = readFileSync(stub.log, "utf8").trim();
   rmSync(stub.log);
-  const result = check(repo, tag, "main", stub.env);
+  const result = check(repo, tag, "refs/heads/main", stub.env);
   return { git: called, result, checkRanStub: existsSync(stub.log) };
 }
 
@@ -254,7 +254,7 @@ describe("verify-release-tag", () => {
     signedTag(repo, "v1.2.3", trustedKey);
     const result = check(repo, "v1.2.3");
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("which is not on main");
+    expect(result.stderr).toContain("which is not on refs/heads/main");
   });
 
   // T5 AC-2: a checkout that is not the tagged commit
@@ -284,16 +284,45 @@ describe("verify-release-tag", () => {
     signedTag(repo, "v1.2.3", trustedKey);
     const result = check(repo, "v1.2.3");
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("no .github/allowed_signers on main");
+    expect(result.stderr).toContain("no .github/allowed_signers on refs/heads/main");
   });
 
   // T5 AC-2: a missing main ref
   it("refuses when the main ref does not exist", () => {
     const repo = newRepo();
     signedTag(repo, "v1.2.3", trustedKey);
-    const result = check(repo, "v1.2.3", "origin/missing");
+    const result = check(repo, "v1.2.3", "refs/remotes/origin/missing");
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("no .github/allowed_signers on origin/missing");
+    expect(result.stderr).toContain("no commit refs/remotes/origin/missing");
+  });
+
+  // T5 AC-2: a short MAIN_REF, which a tag of the same name could stand in for
+  it("refuses a MAIN_REF that is not a full ref name", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const result = check(repo, "v1.2.3", "main");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("MAIN_REF must be a full ref name");
+  });
+
+  // T5 AC-2: a key not allowed on main, added by a branch that a tag named like MAIN_REF points to
+  it("takes the signers from MAIN_REF, not from a tag named like it", () => {
+    const repo = newRepo();
+    git(repo, "switch", "-q", "-c", "attack");
+    commitFiles(
+      repo,
+      { ".github/allowed_signers": signersLine(trustedKey) + signersLine(untrustedKey) },
+      "add a key",
+    );
+    git(repo, "tag", "refs/heads/main");
+    git(repo, "tag", "refs/remotes/origin/main");
+    git(repo, "update-ref", "refs/remotes/origin/main", "main");
+    signedTag(repo, "v1.2.3", untrustedKey);
+    for (const main of ["refs/heads/main", "refs/remotes/origin/main"]) {
+      const result = check(repo, "v1.2.3", main);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`is not signed by a key in .github/allowed_signers on ${main}`);
+    }
   });
 
   // T5 AC-2: a ref pointing to a tag object of another name

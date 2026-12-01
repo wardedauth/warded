@@ -2,7 +2,8 @@
 # Usage: scripts/verify-release-tag.sh TAG MAIN_REF
 #
 # Decides whether TAG may be released. Run it in the repository with the tagged
-# commit checked out and MAIN_REF fetched. Exit 0 when every check passes;
+# commit checked out and MAIN_REF fetched. MAIN_REF is a full ref name such as
+# refs/remotes/origin/main, so no tag of the same short name can stand in for it. Exit 0 when every check passes;
 # otherwise exit 1 with the reason on stderr. The checks, in order:
 #   - TAG is vMAJOR.MINOR.PATCH,
 #   - refs/tags/TAG is an annotated tag whose tag object carries the same name,
@@ -33,10 +34,13 @@ ref="refs/tags/$tag"
 [ "$(git for-each-ref --format='%(tag)' "$ref")" = "$tag" ] \
   || fail "the tag object behind $tag was created under another name"
 
+[[ "$main" == refs/* ]] || fail "MAIN_REF must be a full ref name such as refs/remotes/origin/main: $main"
+main_commit="$(git rev-parse --verify --quiet "$main^{commit}")" || fail "no commit $main"
+
 # The signers come from MAIN_REF, never from the tagged commit.
 signers="$(mktemp "${TMPDIR:-/tmp}/allowed-signers.XXXXXX")"
 trap 'rm -f "$signers"' EXIT
-git show "$main:.github/allowed_signers" >"$signers" 2>/dev/null \
+git show "$main_commit:.github/allowed_signers" >"$signers" 2>/dev/null \
   || fail "no .github/allowed_signers on $main"
 
 # Only SSH signatures count: OpenPGP and X.509 would be checked against the
@@ -59,7 +63,7 @@ if [ "$verified" != yes ]; then
 fi
 
 commit="$(git rev-parse "$ref^{commit}")"
-git merge-base --is-ancestor "$commit" "$main" \
+git merge-base --is-ancestor "$commit" "$main_commit" \
   || fail "$tag points to $commit, which is not on $main"
 [ "$(git rev-parse HEAD)" = "$commit" ] || fail "the checkout is not the tagged commit"
 

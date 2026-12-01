@@ -36,7 +36,7 @@ function commit(repo: string, files: Record<string, string>, message: string): s
   return git(repo, "rev-parse", "HEAD");
 }
 
-function list(repo: string, main = "main"): { status: number | null; stdout: string; stderr: string } {
+function list(repo: string, main = "refs/heads/main"): { status: number | null; stdout: string; stderr: string } {
   const run = spawnSync("bash", [script, main], { cwd: repo, env: gitEnv, encoding: "utf8" });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
@@ -118,7 +118,7 @@ describe("list-release-changes", () => {
     const repo = newRepo();
     const shallow = join(work, `shallow-${Date.now()}`);
     git(work, "clone", "-q", "--depth", "2", "--branch", "main", `file://${repo}`, shallow);
-    const result = list(shallow, "origin/main");
+    const result = list(shallow, "refs/remotes/origin/main");
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("shallow clone");
@@ -127,9 +127,51 @@ describe("list-release-changes", () => {
   // T5 AC-6: it exits 1 when MAIN_REF does not exist
   it("refuses a MAIN_REF that does not exist", () => {
     const repo = newRepo();
-    const result = list(repo, "origin/missing");
+    const result = list(repo, "refs/remotes/origin/missing");
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("no commit origin/missing");
+    expect(result.stderr).toContain("no commit refs/remotes/origin/missing");
+  });
+
+  // T5 AC-6: a short MAIN_REF, which a tag of the same name could stand in for
+  it("refuses a MAIN_REF that is not a full ref name", () => {
+    const repo = newRepo();
+    const result = list(repo, "main");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("MAIN_REF must be a full ref name");
+  });
+
+  // T5 AC-6: a tag named like MAIN_REF on an old commit does not shorten the list
+  it("ignores a tag named like MAIN_REF", () => {
+    const repo = newRepo();
+    git(repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(repo, "tag", "refs/heads/main", "HEAD~6");
+    git(repo, "tag", "refs/remotes/origin/main", "HEAD~6");
+    expect(subjects(list(repo).stdout)).toEqual(all);
+    expect(subjects(list(repo, "refs/remotes/origin/main").stdout)).toEqual(all);
+  });
+
+  // T5 AC-6: an empty list, which can only mean the listing missed something
+  it("refuses a history without any release-file change", () => {
+    const repo = newRepo();
+    const result = list(repo, "refs/heads/main");
+    expect(result.status).toBe(0);
+    git(repo, "switch", "-q", "--orphan", "empty");
+    commit(repo, { "README.md": "other\n" }, "unrelated");
+    const empty = list(repo, "refs/heads/empty");
+    expect(empty.status).toBe(1);
+    expect(empty.stderr).toContain("no change to a release file");
+  });
+
+  // T5 AC-6: pathspec settings in the environment do not shorten the list
+  it("ignores pathspec settings in the environment", () => {
+    const repo = newRepo();
+    const run = spawnSync("bash", [script, "refs/heads/main"], {
+      cwd: repo,
+      env: { ...gitEnv, GIT_LITERAL_PATHSPECS: "1" },
+      encoding: "utf8",
+    });
+    expect(subjects(run.stdout)).toEqual(all);
   });
 });
