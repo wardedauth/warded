@@ -87,13 +87,31 @@ function stepIndex(job: Job, test: (s: Step) => boolean): number {
   return job.steps.findIndex(test);
 }
 
+// The lines of the block that starts at the first line matching `head`, up to
+// the next line indented no deeper than it; blank lines and comments dropped,
+// trailing comments cut.
+function block(lines: string[], head: RegExp): string[] | undefined {
+  const start = lines.findIndex((l) => head.test(l));
+  const first = lines[start];
+  if (first === undefined) return undefined;
+  const out = [first.replace(/\s+#.*$/, "")];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    if (indentOf(line) <= indentOf(first)) break;
+    out.push(line.replace(/\s+#.*$/, ""));
+  }
+  return out;
+}
+
 function violations(text: string): string[] {
   const found: string[] = [];
   const lines = text.split("\n");
   const code = lines.filter((l) => !l.trimStart().startsWith("#"));
-  const on = lines.slice(lines.indexOf("on:"), lines.indexOf("on:") + 3).join("\n");
-  if (on !== "on:\n  release:\n    types: [published]" || lines[lines.indexOf("on:") + 3]?.startsWith(" ")) {
+  if (block(lines, /^on:/)?.join("\n") !== "on:\n  release:\n    types: [published]") {
     found.push("trigger: only a published release");
+  }
+  if (block(lines, /^permissions:/)?.join("\n") !== "permissions:\n  contents: read") {
+    found.push("permissions: contents read for the workflow");
   }
   if (code.some((l) => /cache/.test(l) && !/^\s*package-manager-cache: false\s*$/.test(l))) {
     found.push("cache: no actions cache");
@@ -136,6 +154,10 @@ function violations(text: string): string[] {
     );
     const firstSetup = stepIndex(job, (s) => (s.uses ?? "").startsWith("actions/setup-node@") || installs.test(s.uses ?? "") || installs.test(s.run));
     if (tagCheck < 0 || (firstSetup >= 0 && firstSetup < tagCheck)) found.push(`${job.name}: tag check before any setup or install`);
+    const permissions = ["    permissions:", "      contents: read", ...(job.name === "publish" ? ["      id-token: write"] : [])];
+    if (block(job.text.split("\n"), /^ {4}permissions:/)?.join("\n") !== permissions.join("\n")) {
+      found.push(`${job.name}: explicit permissions`);
+    }
     const idToken = /id-token:/.test(job.text);
     if (job.name !== "publish" && idToken) found.push(`${job.name}: no id-token`);
     if (job.name === "check" && stepIndex(job, (s) => s.run.includes("scripts/list-release-changes.sh refs/remotes/origin/main")) < 0) {
@@ -147,6 +169,9 @@ function violations(text: string): string[] {
       for (const step of job.steps) {
         if (step.uses && !step.uses.startsWith("actions/")) found.push(`publish: GitHub-owned actions only: ${step.uses}`);
         if (installs.test(step.uses ?? "") || installs.test(step.run)) found.push("publish: installs nothing");
+        const tools = /\b(?:pnpm|yarn|npx|node|corepack|bun|deno)\b/.test(step.run);
+        const npm = [...step.run.matchAll(/(?:^\s*|[;&|]\s*|\$\(\s*)npm\s+([\w-]+)/gm)].some((m) => m[1] !== "publish" && m[1] !== "--version");
+        if (tools || npm) found.push("publish: runs only the release scripts and npm publish");
       }
       const tarballCheck = stepIndex(job, (s) => s.run.includes("scripts/verify-release-tarball.sh"));
       const publish = stepIndex(job, (s) => /\bnpm publish\b/.test(s.run));
@@ -240,6 +265,32 @@ describe("release.yml", () => {
     expect(violations(mutate(/run: scripts\/verify-release-tarball\.sh .*/, "run: true"))).toContain(
       "publish: tag check, then tarball check, then publish",
     );
+  });
+
+  // T5 AC-7: a second trigger, also after a blank line, is caught.
+  it("refuses a trigger after a blank line", () => {
+    const text = mutate("    types: [published]\n", "    types: [published]\n\n  workflow_dispatch:\n");
+    expect(violations(text)).toContain("trigger: only a published release");
+  });
+
+  // T5 AC-7: every job keeps explicit, read-only permissions; only publish adds id-token.
+  it("refuses wider permissions", () => {
+    const writeAll = mutate(/(  build:[\s\S]*?)permissions:\n      contents: read\n/, "$1permissions: write-all\n");
+    expect(violations(writeAll)).toContain("build: explicit permissions");
+    const inherited = mutate(/(  build:[\s\S]*?)    permissions:\n      contents: read\n/, "$1");
+    expect(violations(inherited)).toContain("build: explicit permissions");
+    const workflowLevel = mutate("permissions:\n  contents: read\n", "permissions:\n  contents: read\n  id-token: write\n");
+    expect(violations(workflowLevel)).toContain("permissions: contents read for the workflow");
+    const contentsWrite = mutate(/(  check:[\s\S]*?)contents: read/, "$1contents: write");
+    expect(violations(contentsWrite)).toContain("check: explicit permissions");
+  });
+
+  // T5 AC-7: the publish job runs no package tool besides npm publish.
+  it("refuses a lifecycle script or a build in the publish job", () => {
+    for (const command of ["npm pack", "pnpm build", "node scripts/x.mjs"]) {
+      const text = mutate("      - name: Check the tarball\n", `      - run: ${command}\n      - name: Check the tarball\n`);
+      expect(violations(text)).toContain("publish: runs only the release scripts and npm publish");
+    }
   });
 
   // T5 AC-7: no npm token or other secret reaches the run.

@@ -4,4 +4,6 @@
 # Changing it needs a pull request approved by a code owner (GOVERNANCE.md).
 # A key is retired by removing its line, never by valid-before or valid-after:
 # git checks those against the tag's own date, which the signer chooses.
+# Simon Kraus confirmed on 2026-12-01 that this is his current signing key:
+# SHA256:ideauQxS7KcXPXavyeoYfLtCCe+8YMxYQ0GQaZUwV3U (ssh-keygen -lf).
 64831402+skraus2@users.noreply.github.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIJihDRGHdUoArTsEg1v7WrGjJp1NmIQX6ggyVOlYgHY

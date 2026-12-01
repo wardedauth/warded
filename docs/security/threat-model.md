@@ -109,8 +109,8 @@ afterwards: each settings change is in the organization's audit log, and after e
 release and once a month a maintainer compares the versions of `@warded/core` on npm
 with the signed tags on `main` and their release runs (the provenance names the run).
 
-Release invariants (attack tests in `scripts/test/`; the rest is checked by review of
-`release.yml` and shown by the first release):
+Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` reads
+`release.yml` and covers 2 and 3; the first release shows the whole path):
 
 1. Only a published release starts the workflow. Every job, and the publish job again
    after the approval, accepts only an annotated `vX.Y.Z` tag on `main`, SSH-signed by a
