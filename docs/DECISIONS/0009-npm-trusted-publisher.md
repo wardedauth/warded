@@ -1,5 +1,5 @@
 # 0009 — Bind the npm trusted publisher to the protected environment
-Date: 2026-12-01 · Status: accepted
+Date: 2026-12-01 · Status: proposed
 
 ## Context
 
@@ -32,7 +32,10 @@ workflow.
 
 ## Decision
 
-Simon Kraus decided on 2026-12-01 (relayed): the recommendation above.
+Proposed by Simon Kraus on 2026-12-01: the recommendation above.
+
+This ADR is open for comment for at least 7 days and is accepted by
+maintainer consensus, as described in [GOVERNANCE.md](../../GOVERNANCE.md).
 
 ## Consequences
 

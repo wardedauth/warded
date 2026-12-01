@@ -1,5 +1,5 @@
 # 0007 — Require code-owner review for release- and security-critical paths
-Date: 2026-12-01 · Status: accepted
+Date: 2026-12-01 · Status: proposed
 
 ## Context
 
@@ -31,7 +31,10 @@ B.
 
 ## Decision
 
-Simon Kraus decided on 2026-12-01 (relayed): option B, as recommended.
+Proposed by Simon Kraus on 2026-12-01: option B, as recommended.
+
+This ADR is open for comment for at least 7 days and is accepted by
+maintainer consensus, as described in [GOVERNANCE.md](../../GOVERNANCE.md).
 
 ## Consequences
 
