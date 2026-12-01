@@ -137,7 +137,10 @@ changes:
   configured only after this workflow is merged (Q4). `GOVERNANCE.md` and the threat
   model move from "will" to the present tense for the release path, and the threat
   model's open question on required review on `main` is settled (Q1).
-- **Code owners.** `/scripts/` becomes a security-critical path in `.github/CODEOWNERS`.
+- **Code owners.** `/scripts/`, the package manifests (`/package.json`,
+  `/packages/*/package.json`), and `/GOVERNANCE.md` become security-critical paths in
+  `.github/CODEOWNERS`: the manifests hold the lifecycle scripts that run when the
+  package is packed and published, and `GOVERNANCE.md` holds the rules themselves.
 - **Security checklist.** Section 13 of `docs/quality/security-checklist.md` gains the
   release path's review questions and required attack tests (committed with this
   specification).
@@ -152,7 +155,7 @@ changes:
 - AC-6: `scripts/list-release-changes.sh MAIN_REF` prints every commit in the history of `MAIN_REF` that changed a release file; an extra `v*` tag, signed or not, on any commit does not remove an entry; it exits 1 in a shallow clone and when `MAIN_REF` does not exist.
 - AC-7: `release.yml` starts only on a published release; the tag name reaches steps only through an environment variable, quoted, with no `${{ }}` inside a `run:` block, and no actions cache is used; every job checks out `github.sha` and fetches the tag and `main` fresh with enough history for the tag check; the check and build jobs run the tag check before any install and have no `id-token` permission; the check job fetches the full history of `main` for the listing; only the publish job has `id-token: write`, runs in the environment `npm-publish`, installs nothing, uses only GitHub-owned actions pinned to commit SHAs, runs the tag check again after the approval and then the tarball check, and publishes the checked tarball with `--ignore-scripts` and no npm token. (manual)
 - AC-8: `.github/allowed_signers` lists exactly the keys Simon approves (Q2: his key, once he confirms it is current) in the format of ssh-keygen ALLOWED SIGNERS with `namespaces="git"`. (manual)
-- AC-9: `GOVERNANCE.md` (Releases) describes in the present tense how a release is started and approved, the approver's checks including the history on GitHub, the two-person rule, and the settings a release depends on; `.github/CODEOWNERS` lists `/scripts/`. (manual)
+- AC-9: `GOVERNANCE.md` (Releases) describes in the present tense how a release is started and approved, the approver's checks including the history on GitHub, the two-person rule, and the settings a release depends on; `.github/CODEOWNERS` lists `/scripts/`, `/package.json`, `/packages/*/package.json`, and `/GOVERNANCE.md`. (manual)
 - AC-10: The threat model (section 3, Build and release) has the release diagram, the trust assumptions (including that the package contents are trusted to the build job's frozen lockfile), the settings the release depends on, the remaining risk that a repository admin can change those settings (the change is in the audit log, and the approver's runbook checks them), and the invariants for the release path; its open question on required review on `main` reflects Q1; nothing in it still says the release path is only planned. (manual)
 - AC-11: `pnpm test`, `pnpm typecheck`, and `pnpm lint` cover the release scripts' tests, and CI runs them on every supported Node.js line. (manual)
 - AC-12: Before the workflow is merged, a maintainer has set and recorded the branch ruleset per Q1 with an empty bypass list, and created the environment `npm-publish` with the maintainers as required reviewers, self-review prevented, administrators not allowed to bypass the protection rules, and deployments only from `v*` tags (GitHub would otherwise create the environment without protection when a job first names it). (manual)
@@ -232,8 +235,9 @@ files on `main` change? Context: the root of trust is `.github/allowed_signers` 
 threat model calls required review a precondition for merging this workflow. Options:
 (A) require one approving code-owner review, last-push approval, for every pull request;
 (B) the same rule, but `CODEOWNERS` narrowed so that only release- and security-critical
-paths (`.github/`, `scripts/`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `docs/security/`,
-`docs/quality/`, `packages/*/src/`) need a code owner; (C) stay at 0 approvals and rely on
+paths (`.github/`, `scripts/`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `package.json`,
+`packages/*/package.json`, `docs/security/`, `docs/quality/`, `packages/*/src/`,
+`GOVERNANCE.md`) need a code owner; (C) stay at 0 approvals and rely on
 the approver's checks. Trade-offs: A is the strongest and slows every pull request,
 including docs, to the second maintainer's pace; B protects the paths that matter and
 leaves the rest fast, at the cost of keeping `CODEOWNERS` accurate; C keeps today's speed
