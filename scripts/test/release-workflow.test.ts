@@ -108,7 +108,7 @@ const tagGuard = '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a r
 // A check step fails the job when its script fails: no condition, no
 // continue-on-error, no set +e, and no || except the guard's own exit 1.
 function failsClosed(step: Step): boolean {
-  if (/^\s*(?:- )?(?:if|continue-on-error):/m.test(step.text) || /\bset\s+\+e\b/.test(step.run)) return false;
+  if (/(?:^\s*|[;&|]\s*)!\s/m.test(step.run)) return false;
   return step.run.split("\n").every((l) => !l.includes("||") || l.trim() === tagGuard);
 }
 
@@ -131,6 +131,16 @@ function violations(text: string): string[] {
   if (code.some((l) => /secrets\.|NODE_AUTH_TOKEN|NPM_TOKEN|registry-url/.test(l))) {
     found.push("secrets: no token in the run");
   }
+  // Every step runs, and every run block runs under the workflow's bash -e:
+  // no condition or continue-on-error on a step, no other shell or defaults,
+  // and no set + that turns errexit or pipefail off.
+  if (code.some((l) => /^ {6,}(?:- )?(?:if|continue-on-error):/.test(l) || /^ {4}continue-on-error:/.test(l))) {
+    found.push("steps: every step runs and fails the job");
+  }
+  if (code.some((l) => /^\s+(?:- )?shell:/.test(l) && l !== "    shell: bash") || code.some((l) => /^\s+defaults:/.test(l))) {
+    found.push("shell: no other shell or defaults");
+  }
+  if (code.some((l) => /\bset\s+\+/.test(l))) found.push("shell: errexit stays on");
   const jobs = parseJobs(text);
   if (jobs.map((j) => j.name).join(",") !== "check,build,publish") found.push("jobs: check, build, publish");
   for (const job of jobs) {
@@ -319,15 +329,33 @@ describe("release.yml", () => {
     const orTrue = mutate(/(publish:[\s\S]*?scripts\/verify-release-tag\.sh "\$TAG" refs\/remotes\/origin\/main)/, "$1 || true");
     expect(violations(orTrue)).toContain("publish: tag check fails closed");
     const skipped = mutate(/(publish:[\s\S]*?- name: Verify the signed release tag after the approval\n)/, "$1        if: false\n");
-    expect(violations(skipped)).toContain("publish: tag check fails closed");
+    expect(violations(skipped)).toContain("steps: every step runs and fails the job");
     const tolerated = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        continue-on-error: true\n");
-    expect(violations(tolerated)).toContain("publish: tarball check fails closed");
+    expect(violations(tolerated)).toContain("steps: every step runs and fails the job");
     const noGuard = mutate(/(  build:[\s\S]*?)          # The name goes into a refspec: check its form before the fetch\.\n.*\n/, "$1");
     expect(violations(noGuard)).toContain("build: tag form checked before the fetch");
     const loose = mutate(/(  check:[\s\S]*?)\^v\[0-9\]\+/, "$1^v.*");
     expect(violations(loose)).toContain("check: tag form checked before the fetch");
     const noSetE = mutate("defaults:\n  run:\n    shell: bash\n", "");
     expect(violations(noSetE)).toContain("shell: bash with -e for every run block");
+  });
+
+  // T5 AC-7: no step after a check can run when the check fails, and errexit stays on.
+  it("refuses a way around a failing check", () => {
+    const always = mutate("      - name: Publish to npm\n", "      - name: Publish to npm\n        if: always()\n");
+    expect(violations(always)).toContain("steps: every step runs and fails the job");
+    const jobTolerated = mutate(/(  publish:\n)/, "$1    continue-on-error: true\n");
+    expect(violations(jobTolerated)).toContain("steps: every step runs and fails the job");
+    const stepShell = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        shell: bash {0}\n");
+    expect(violations(stepShell)).toContain("shell: no other shell or defaults");
+    const jobDefaults = mutate(/(  publish:\n)/, "$1    defaults:\n      run:\n        shell: sh\n");
+    expect(violations(jobDefaults)).toContain("shell: no other shell or defaults");
+    for (const off of ["set +o errexit", "set +eu"]) {
+      const text = mutate("      - name: Publish to npm\n", `      - run: ${off}\n      - name: Publish to npm\n`);
+      expect(violations(text)).toContain("shell: errexit stays on");
+    }
+    const negated = mutate(/(publish:[\s\S]*?)scripts\/verify-release-tag\.sh "\$TAG"/, '$1! scripts/verify-release-tag.sh "$TAG"');
+    expect(violations(negated)).toContain("publish: tag check fails closed");
   });
 
   // T5 AC-7: no npm token or other secret reaches the run.
