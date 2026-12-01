@@ -20,8 +20,11 @@ Which changes on `main` need the approval of a second maintainer?
   last push. Strongest; every change, docs included, waits for the second maintainer.
 - **B — The same rule, with `CODEOWNERS` narrowed** to the release- and security-critical
   paths (`.github/`, `scripts/`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`,
-  `docs/security/`, `docs/quality/`, `packages/*/src/`). Protects the paths that decide
-  what is released and how; other changes stay fast. `CODEOWNERS` must be kept accurate.
+  `package.json`, `packages/*/package.json`, `docs/security/`, `docs/quality/`,
+  `packages/*/src/`, `GOVERNANCE.md`). Protects the paths that decide what is released
+  and how, including the package manifests, whose lifecycle scripts run when a package
+  is packed and published, and the rules in `GOVERNANCE.md` themselves; other changes
+  stay fast. `CODEOWNERS` must be kept accurate.
 - **C — Stay at 0 approvals** and rely on the release approver. One compromised account
   can add a key and change the workflow; only a careful approver stops it.
 
@@ -41,6 +44,8 @@ maintainer consensus, as described in [GOVERNANCE.md](../../GOVERNANCE.md).
 - Before the release workflow is merged, the branch ruleset on `main` requires an
   approving code-owner review, approved after the last push, with an empty bypass list,
   and `CODEOWNERS` lists only the paths above.
+- A change to a package manifest, also one that only touches its `scripts`, and every
+  change to `GOVERNANCE.md` waits for the other maintainer.
 - Pull requests touching those paths wait for the other maintainer; merge tooling must
   handle a required approval.
 - Revisit when a path becomes release- or security-relevant, or when the project has
