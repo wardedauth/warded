@@ -1,8 +1,31 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import * as core from "../src/index.js";
 import { VERSION, status } from "../src/index.js";
 
+const readPackage = () =>
+  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as Record<string, unknown>;
+
 describe("warded placeholder", () => {
+  // T8 AC-1: the package version is 0.0.2, and VERSION equals it
+  it("is version 0.0.2", () => {
+    expect(readPackage().version).toBe("0.0.2");
+    expect(VERSION).toBe("0.0.2");
+  });
+
+  // T8 AC-2: the placeholder content of 0.0.1 is unchanged apart from the version
+  it("keeps the placeholder content of 0.0.1", () => {
+    const pkg = readPackage();
+    expect(Object.keys(core).toSorted()).toEqual(["VERSION", "status"]);
+    expect(status).toBe("pre-alpha");
+    expect(pkg.files).toEqual(["dist", "README.md", "LICENSE", "NOTICE"]);
+    expect(pkg.exports).toEqual({
+      ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      "./package.json": "./package.json",
+    });
+    expect(pkg.publishConfig).toEqual({ access: "public" });
+  });
+
   // T1 AC-1: VERSION matches the version in package.json
   it("exports the version from package.json", () => {
     const pkg = JSON.parse(
