@@ -268,7 +268,15 @@ function violations(source: string): string[] {
   if (!doc) return found;
   if (!plainYaml(source, doc)) found.push("yaml: plain keys, no tags, anchors, or aliases");
   if (!runStyles(source, doc)) found.push("run: a literal block or one plain line");
-  const wf = obj(doc.toJS());
+  // An alias without its anchor parses without an error but cannot resolve.
+  let resolved: unknown;
+  try {
+    resolved = doc.toJS();
+  } catch {
+    if (!found.includes("yaml: parses cleanly as one document")) found.push("yaml: parses cleanly as one document");
+    return found;
+  }
+  const wf = obj(resolved);
   const all = entries(wf);
   const text = strings(wf);
 
@@ -650,5 +658,7 @@ describe("release.yml", () => {
     expect(violations(second)).toContain("yaml: parses cleanly as one document");
     const broken = mutate("      - run: pnpm test\n", "      - run: pnpm test\n     bad: [\n");
     expect(violations(broken)).toContain("yaml: parses cleanly as one document");
+    const unresolved = mutate("      - run: pnpm test\n", "      - run: pnpm test\n        *missing : true\n");
+    expect(violations(unresolved)).toContain("yaml: parses cleanly as one document");
   });
 });
