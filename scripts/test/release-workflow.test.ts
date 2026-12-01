@@ -103,12 +103,24 @@ function block(lines: string[], head: RegExp): string[] | undefined {
   return out;
 }
 
+const tagGuard = '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }';
+
+// A check step fails the job when its script fails: no condition, no
+// continue-on-error, no set +e, and no || except the guard's own exit 1.
+function failsClosed(step: Step): boolean {
+  if (/^\s*(?:- )?(?:if|continue-on-error):/m.test(step.text) || /\bset\s+\+e\b/.test(step.run)) return false;
+  return step.run.split("\n").every((l) => !l.includes("||") || l.trim() === tagGuard);
+}
+
 function violations(text: string): string[] {
   const found: string[] = [];
   const lines = text.split("\n");
   const code = lines.filter((l) => !l.trimStart().startsWith("#"));
   if (block(lines, /^on:/)?.join("\n") !== "on:\n  release:\n    types: [published]") {
     found.push("trigger: only a published release");
+  }
+  if (block(lines, /^defaults:/)?.join("\n") !== "defaults:\n  run:\n    shell: bash") {
+    found.push("shell: bash with -e for every run block");
   }
   if (block(lines, /^permissions:/)?.join("\n") !== "permissions:\n  contents: read") {
     found.push("permissions: contents read for the workflow");
@@ -152,6 +164,13 @@ function violations(text: string): string[] {
         s.run.includes('"+refs/heads/main:refs/remotes/origin/main"') &&
         s.run.includes('scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main'),
     );
+    const tagStep = job.steps[tagCheck];
+    if (tagStep) {
+      const guard = tagStep.run.split("\n").findIndex((l) => l.trim() === tagGuard);
+      const fetch = tagStep.run.split("\n").findIndex((l) => /\bgit fetch\b/.test(l));
+      if (guard < 0 || guard > fetch) found.push(`${job.name}: tag form checked before the fetch`);
+      if (!failsClosed(tagStep)) found.push(`${job.name}: tag check fails closed`);
+    }
     const firstSetup = stepIndex(job, (s) => (s.uses ?? "").startsWith("actions/setup-node@") || installs.test(s.uses ?? "") || installs.test(s.run));
     if (tagCheck < 0 || (firstSetup >= 0 && firstSetup < tagCheck)) found.push(`${job.name}: tag check before any setup or install`);
     const permissions = ["    permissions:", "      contents: read", ...(job.name === "publish" ? ["      id-token: write"] : [])];
@@ -175,6 +194,8 @@ function violations(text: string): string[] {
       }
       const tarballCheck = stepIndex(job, (s) => s.run.includes("scripts/verify-release-tarball.sh"));
       const publish = stepIndex(job, (s) => /\bnpm publish\b/.test(s.run));
+      const tarballStep = job.steps[tarballCheck];
+      if (tarballStep && !failsClosed(tarballStep)) found.push("publish: tarball check fails closed");
       if (tarballCheck < 0 || tarballCheck < tagCheck || publish < tarballCheck) {
         found.push("publish: tag check, then tarball check, then publish");
       }
@@ -291,6 +312,22 @@ describe("release.yml", () => {
       const text = mutate("      - name: Check the tarball\n", `      - run: ${command}\n      - name: Check the tarball\n`);
       expect(violations(text)).toContain("publish: runs only the release scripts and npm publish");
     }
+  });
+
+  // T5 AC-7: the tag and tarball checks fail closed, and the tag form is checked before the fetch.
+  it("refuses a check that cannot fail the job", () => {
+    const orTrue = mutate(/(publish:[\s\S]*?scripts\/verify-release-tag\.sh "\$TAG" refs\/remotes\/origin\/main)/, "$1 || true");
+    expect(violations(orTrue)).toContain("publish: tag check fails closed");
+    const skipped = mutate(/(publish:[\s\S]*?- name: Verify the signed release tag after the approval\n)/, "$1        if: false\n");
+    expect(violations(skipped)).toContain("publish: tag check fails closed");
+    const tolerated = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        continue-on-error: true\n");
+    expect(violations(tolerated)).toContain("publish: tarball check fails closed");
+    const noGuard = mutate(/(  build:[\s\S]*?)          # The name goes into a refspec: check its form before the fetch\.\n.*\n/, "$1");
+    expect(violations(noGuard)).toContain("build: tag form checked before the fetch");
+    const loose = mutate(/(  check:[\s\S]*?)\^v\[0-9\]\+/, "$1^v.*");
+    expect(violations(loose)).toContain("check: tag form checked before the fetch");
+    const noSetE = mutate("defaults:\n  run:\n    shell: bash\n", "");
+    expect(violations(noSetE)).toContain("shell: bash with -e for every run block");
   });
 
   // T5 AC-7: no npm token or other secret reaches the run.
