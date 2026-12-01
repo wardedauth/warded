@@ -18,8 +18,8 @@
 /GOVERNANCE.md              @wardedauth/maintainers
 /SECURITY.md                @wardedauth/maintainers
 
-# Build configuration: it decides what the build puts into dist/ and the
-# package, and which Node.js runs the release jobs (ADR 0011).
+# Build configuration and package files: they decide what the build puts into
+# dist/ and the package, and which Node.js runs the release jobs (ADR 0011).
 /tsconfig*.json             @wardedauth/maintainers
 /packages/*/tsconfig*.json  @wardedauth/maintainers
 /.nvmrc                     @wardedauth/maintainers
@@ -27,3 +27,6 @@
 /packages/*/.npmrc          @wardedauth/maintainers
 /LICENSE                    @wardedauth/maintainers
 /NOTICE                     @wardedauth/maintainers
+/.pnpmfile.*                @wardedauth/maintainers
+/packages/*/.pnpmfile.*     @wardedauth/maintainers
+/packages/*/README.md       @wardedauth/maintainers

@@ -154,7 +154,7 @@ changes:
 - AC-5: The tarball check refuses, with exit 1 and a reason: another version or name in the file name or the manifest; an entry outside `package/`, also one whose path comes from the ustar `prefix` field; a second manifest, also one behind a lone zero block; any non-zero byte after the end-of-archive marker; a pax (`x`, `g`) or GNU (`L`, `K`) extension header; a symbolic or hard link entry; an empty, `.`, or `..` segment; a missing or invalid manifest; any further file or a symbolic link in the directory; a hash mismatch; a tag that is not `vX.Y.Z`.
 - AC-6: `scripts/list-release-changes.sh MAIN_REF` prints every commit in the history of `MAIN_REF` that changed a release file; an extra `v*` tag, signed or not, on any commit does not remove an entry; it exits 1 in a shallow clone and when `MAIN_REF` does not exist.
 - AC-7: `release.yml` starts only on a published release; the tag name reaches steps only through an environment variable, quoted, with no `${{ }}` inside a `run:` block, and no actions cache is used; every job checks out `github.sha` and fetches the tag and `main` fresh with enough history for the tag check; the check and build jobs run the tag check before any install and have no `id-token` permission; the check job fetches the full history of `main` for the listing; only the publish job has `id-token: write`, runs in the environment `npm-publish`, installs nothing, uses only GitHub-owned actions pinned to commit SHAs, runs the tag check again after the approval and then the tarball check, and publishes the checked tarball with `--ignore-scripts` and no npm token. (manual)
-- AC-8: `.github/allowed_signers` lists exactly the keys Simon approves (Q2: his key, once he confirms it is current) in the format of ssh-keygen ALLOWED SIGNERS with `namespaces="git"`. (manual)
+- AC-8: `.github/allowed_signers` lists exactly the keys Simon approves (Q2: only his current key, `SHA256:ideauQxS7KcXPXavyeoYfLtCCe+8YMxYQ0GQaZUwV3U`, not the key of the earlier draft) in the format of ssh-keygen ALLOWED SIGNERS with `namespaces="git"`. (manual)
 - AC-9: `GOVERNANCE.md` (Releases) describes in the present tense how a release is started and approved, the approver's checks including the history on GitHub, the two-person rule, and the settings a release depends on; `.github/CODEOWNERS` lists `/scripts/`, `/package.json`, `/packages/*/package.json`, and `/GOVERNANCE.md`. (manual)
 - AC-10: The threat model (section 3, Build and release) has the release diagram, the trust assumptions (including that the package contents are trusted to the build job's frozen lockfile), the settings the release depends on, the remaining risk that a repository admin can change those settings (the change is in the audit log, and the approver's runbook checks them), and the invariants for the release path; its open question on required review on `main` reflects Q1; nothing in it still says the release path is only planned. (manual)
 - AC-11: `pnpm test`, `pnpm typecheck`, and `pnpm lint` cover the release scripts' tests, and CI runs them on every supported Node.js line. (manual)
@@ -167,9 +167,10 @@ changes:
   No job writes to the repository, and no job holds a secret.
 - Who may push `v*` tags: the repository admins (tag ruleset, unchanged).
 - Who may approve a publish: the maintainers, except the one who started the run. GitHub
-  enforces only that: the person who published the release or re-ran the run cannot
-  approve it, and administrators cannot bypass it (environment `npm-publish`). The
-  runbook adds that the approver is never the person who signed the tag.
+  enforces only that: the person who started the current run attempt (who published the
+  release, or who re-ran the run) cannot approve it, and administrators cannot bypass it
+  (environment `npm-publish`). The runbook adds that the approver is never the person
+  who signed the tag or published the release, also after a re-run.
 - Who may publish to `@warded/core` on npm: only the trusted publisher above; publishing
   with a token stays refused.
 
@@ -225,8 +226,9 @@ fails and the jobs after it do not run. A missing tool (git with SSH signing, `j
 
 Simon decided every question on 2026-12-01 (relayed) by taking the recommendation:
 Q1 B (ADR 0007); Q2 A now and B for keys added later, Q3 A, Q6 A (ADR 0008); Q4 A, Q5 A
-(ADR 0009). Still open: Simon confirms that his key from the draft is current (Q2). The
-briefs below are kept as the record of the options.
+(ADR 0009). For Q2 Simon chose on 2026-12-01 (relayed) only his current key,
+`SHA256:ideauQxS7KcXPXavyeoYfLtCCe+8YMxYQ0GQaZUwV3U`, instead of the key of the earlier
+draft. The briefs below are kept as the record of the options.
 
 **Q1 — Required review on `main` for the release root of trust.**
 Decision: does the branch ruleset require an approving review before release-critical

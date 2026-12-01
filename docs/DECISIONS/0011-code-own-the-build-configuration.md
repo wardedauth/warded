@@ -11,8 +11,10 @@ package from the tagged commit; its tarball check proves name, version, and arch
 form, not what the build put into `dist/`. Some files outside those paths decide that
 too: the TypeScript configurations (`rootDir` and `include` choose the sources that
 are compiled), an `.npmrc` (npm and pnpm honour settings such as `node-options` during
-install, build, and pack), `.nvmrc` (the Node.js line of the release jobs, the publish
-job included), and `LICENSE` and `NOTICE`, which the package copies into the tarball.
+install, build, and pack), a pnpmfile (`.pnpmfile.cjs` or `.mjs`, whose code pnpm runs
+during install), `.nvmrc` (the Node.js line of the release jobs, the publish job
+included), and `LICENSE`, `NOTICE`, and the package README, which ship in the tarball
+and the README also on the npm page.
 Without code-owner review, one account could change what is published without a second
 maintainer seeing it.
 
@@ -24,8 +26,9 @@ Which build configuration needs a code owner's approval?
 
 - **A — Add the build configuration** to `CODEOWNERS`: `/tsconfig*.json`,
   `/packages/*/tsconfig*.json`, `/.nvmrc`, `/.npmrc`, `/packages/*/.npmrc`,
-  `/LICENSE`, and `/NOTICE`. Covers the files known to steer the build and the release
-  jobs; the list must be kept accurate.
+  `/.pnpmfile.*`, `/packages/*/.pnpmfile.*`, `/LICENSE`, `/NOTICE`, and
+  `/packages/*/README.md`. Covers the files known to steer the build and the release
+  jobs or to ship in the package; the list must be kept accurate.
 - **B — Code-own all of `packages/`.** Broader and simpler to keep, but every change to
   a package, its docs included, waits for the other maintainer.
 - **C — Keep the list of ADR 0007** and have the release approver read the whole diff
@@ -47,8 +50,8 @@ adds this ADR, without a comment period, because the project is before its first
 
 ## Consequences
 
-- A change to a TypeScript configuration, an `.npmrc`, `.nvmrc`, `LICENSE`, or `NOTICE`
-  waits for the other maintainer.
+- A change to a TypeScript configuration, an `.npmrc`, a pnpmfile, `.nvmrc`, `LICENSE`,
+  `NOTICE`, or a package README waits for the other maintainer.
 - This extends the path list of ADR 0007; its other rules stay as they are.
 - Revisit when a new file starts to steer the build, the package contents, or the
   release jobs.
