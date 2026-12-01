@@ -48,7 +48,7 @@ invariants every release must keep.
 | Phase | Scope | Exit criterion |
 |---|---|---|
 | 1. Foundations | license, governance, decision process, threat model | public threat model and review process |
-| 2. Prototype | sessions, email and password, passkeys, one database adapter, conformance tests for the storage interface | public architecture review |
+| 2. Prototype | sessions, email and password, passkeys, one database adapter, conformance tests for the storage interface, an extension point that lets a plugin turn a sign-in from another auth library into a warded session (switching without signing users out) | public architecture review |
 | 3. Beta | OAuth and OIDC sign-in, TOTP, organizations, more adapters and framework integrations | external security audit without critical findings; OpenID conformance tests pass |
 | 4. 1.0 | stable API under the stability policy | — |
 
