@@ -18,7 +18,9 @@ let work: string;
 
 type Entry = {
   name: string;
-  content?: string;
+  content?: string | Buffer;
+  nameBytes?: Buffer;
+  size?: string;
   type?: string;
   prefix?: string;
   magic?: string;
@@ -28,14 +30,16 @@ type Entry = {
 const BLOCK = 512;
 
 // One ustar header plus content padded to whole blocks, as npm pack writes it.
-function entry({ name, content = "", type = "0", prefix = "", magic = "ustar\u000000", badChecksum }: Entry): Buffer {
+function entry(e: Entry): Buffer {
+  const { name, content = "", type = "0", prefix = "", magic = "ustar\u000000", badChecksum } = e;
   const header = Buffer.alloc(BLOCK);
-  const body = Buffer.from(content, "utf8");
-  header.write(name, 0, 100, "utf8");
+  const body = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
+  if (e.nameBytes) e.nameBytes.copy(header, 0);
+  else header.write(name, 0, 100, "utf8");
   header.write("000644 \0", 100, "ascii");
   header.write("000000 \0", 108, "ascii");
   header.write("000000 \0", 116, "ascii");
-  header.write(`${body.length.toString(8).padStart(11, "0")} `, 124, "ascii");
+  header.write(e.size ?? `${body.length.toString(8).padStart(11, "0")} `, 124, 12, "latin1");
   header.write("00000000000 ", 136, "ascii");
   header.write("        ", 148, "ascii");
   header.write(type, 156, "latin1");
@@ -52,8 +56,8 @@ function archive(entries: Entry[], tail: Buffer = Buffer.alloc(2 * BLOCK)): Buff
   return Buffer.concat([...entries.map(entry), tail]);
 }
 
-function manifest(name: string, version: string): Entry {
-  return { name: "package/package.json", content: JSON.stringify({ name, version }) };
+function manifest(name: string, version: string, extra: Record<string, unknown> = {}): Entry {
+  return { name: "package/package.json", content: JSON.stringify({ name, version, ...extra }) };
 }
 
 const good: Entry[] = [
@@ -176,14 +180,14 @@ describe("verify-release-tarball", () => {
   it("refuses a second package/package.json", () => {
     const result = check([...good, manifest("@warded/core", "9.9.9")]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("exactly one package/package.json");
+    expect(result.stderr).toContain("duplicate entry: package/package.json");
   });
 
   // T5 AC-5: a second manifest whose path comes from the prefix field
   it("refuses a second manifest split across the prefix and name fields", () => {
     const result = check([...good, { prefix: "package", name: "package.json", content: "{}" }]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("exactly one package/package.json");
+    expect(result.stderr).toContain("duplicate entry: package/package.json");
   });
 
   // T5 AC-5: a second manifest behind a lone zero block
@@ -247,6 +251,83 @@ describe("verify-release-tarball", () => {
       expect(result.stderr).toContain("empty, . or .. segment");
     },
   );
+
+  // T5 AC-5: a second manifest that differs only in case
+  it("refuses a second manifest that differs only in case", () => {
+    const result = check([...good, { name: "package/PACKAGE.json", content: "{}" }]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("duplicate entry: package/PACKAGE.json");
+  });
+
+  // T5 AC-5: two entries that differ only in Unicode normalization
+  it("refuses two entries that differ only in Unicode normalization", () => {
+    const result = check([...good, { name: "package/caf\u00e9.js" }, { name: "package/cafe\u0301.js" }]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("duplicate entry: package/cafe\u0301.js");
+  });
+
+  // T5 AC-5: a manifest whose publishConfig would change how npm publishes
+  it.each([{ tag: "next" }, { provenance: false }, { registry: "https://example.invalid/" }, { access: "restricted" }])(
+    "refuses a publishConfig of %j",
+    (publishConfig) => {
+      const result = check([manifest("@warded/core", "1.2.3", { publishConfig })]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("publishConfig");
+    },
+  );
+
+  // T5 AC-4: the publishConfig the package carries today
+  it("accepts a publishConfig of access public", () => {
+    const result = check([manifest("@warded/core", "1.2.3", { publishConfig: { access: "public" } })]);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  // T5 AC-5: a directory entry with a body, which would hide a header from a reader that skips it
+  it("refuses a directory entry with a non-zero size", () => {
+    const hidden = entry(manifest("@warded/core", "9.9.9"));
+    const result = check([...good, { name: "package/dist2/", type: "5", content: hidden }]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("bad size field: package/dist2/");
+  });
+
+  // T5 AC-5: a size field that is not plain octal
+  it.each(["0000000001x ", "\u0080\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0010"])(
+    "refuses the size field %j",
+    (size) => {
+      const result = check([...good, { name: "package/x.js", content: "x", size }]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("bad size field: package/x.js");
+    },
+  );
+
+  // T5 AC-5: an archive that ends inside a block
+  it("refuses an archive that is not made of whole blocks", () => {
+    const result = check(gzipSync(Buffer.concat([archive(good), Buffer.alloc(100)])));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("whole 512-byte blocks");
+  });
+
+  // T5 AC-5: an entry whose body runs past the end of the archive
+  it("refuses a truncated entry", () => {
+    const result = check([...good, { name: "package/big.js", content: "x", size: `${(4096).toString(8).padStart(11, "0")} ` }]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("truncated entry: package/big.js");
+  });
+
+  // T5 AC-5: a name that is not UTF-8
+  it("refuses a name that is not valid UTF-8", () => {
+    const result = check([...good, { name: "", nameBytes: Buffer.from([0x70, 0x61, 0x63, 0x6b, 0xff]) }]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("not valid UTF-8");
+  });
+
+  // T5 AC-5: an archive larger than the reader's limit
+  it("refuses an archive that unpacks to more than 64 MiB", () => {
+    const result = check(gzipSync(archive(good, Buffer.alloc(64 * 1024 * 1024 + BLOCK))));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("not a single readable gzip stream");
+  });
 
   // T5 AC-5: a missing manifest
   it("refuses a missing manifest", () => {

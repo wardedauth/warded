@@ -9,9 +9,12 @@
 //     regular file or a directory; extension headers (pax x and g, GNU L and K),
 //     links, and every other type are refused,
 //   - each path, built from the prefix and name fields, lies under package/
-//     without empty, "." or ".." segments,
+//     without empty, "." or ".." segments, and no two paths are the same after
+//     case folding and Unicode normalization,
 //   - the archive ends with a zero block followed only by zero bytes,
-//   - there is exactly one package/package.json, naming @warded/core at VERSION.
+//   - there is exactly one package/package.json, naming @warded/core at VERSION,
+//     with no publishConfig beyond {"access": "public"}: npm publish applies the
+//     tarball's publishConfig (dist-tag, registry, provenance) to the publish.
 // Exit 0 when every check passes; otherwise exit 1 with the reason on stderr.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -73,6 +76,7 @@ function checksum(header) {
 
 const isZero = (data) => data.every((byte) => byte === 0);
 const manifests = [];
+const seen = new Set();
 let offset = 0;
 for (;;) {
   if (offset >= tar.length) fail("the archive has no end-of-archive marker");
@@ -98,6 +102,9 @@ for (;;) {
   const segments = (type === "5" ? path.replace(/\/$/, "") : path).split("/");
   if (segments[0] !== "package" || (type === "0" && segments.length < 2)) fail(`entry outside package/: ${path}`);
   if (segments.some((s) => s === "" || s === "." || s === "..")) fail(`entry with an empty, . or .. segment: ${path}`);
+  const key = segments.join("/").normalize("NFC").toLowerCase();
+  if (seen.has(key)) fail(`duplicate entry: ${path}`);
+  seen.add(key);
 
   const start = offset + BLOCK;
   offset = start + Math.ceil(size / BLOCK) * BLOCK;
@@ -116,4 +123,6 @@ const found = `${manifest?.name ?? "?"}@${manifest?.version ?? "?"}`;
 if (manifest?.name !== NAME || manifest?.version !== version) {
   fail(`the tarball holds ${found}, the release is ${NAME}@${version}`);
 }
+const publishConfig = JSON.stringify(manifest.publishConfig ?? { access: "public" });
+if (publishConfig !== '{"access":"public"}') fail(`the manifest sets publishConfig ${publishConfig}`);
 process.stdout.write(`release tarball check: ${basename(file)} may be published as ${NAME}@${version}\n`);
