@@ -112,6 +112,30 @@ function failsClosed(step: Step): boolean {
   return step.run.split("\n").every((l) => !l.includes("||") || l.trim() === tagGuard);
 }
 
+// The commands of a run block: its lines, trimmed, without blank lines and comments.
+function commands(run: string): string[] {
+  return run
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("#"));
+}
+
+// The check steps run exactly these commands, so nothing around a verify call
+// (&, &&, if, a subshell) can keep its failure from failing the job.
+const tagCheckCommands = [
+  tagGuard,
+  'git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"',
+  'scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main',
+];
+const tarballCheckCommands = ['scripts/verify-release-tarball.sh "$RUNNER_TEMP/dist" "$TAG" "warded-core-${TAG#v}.tgz" "$SHA256"'];
+
+// The only lines of the publish job that name npm.
+const publishNpmLines = [
+  'have="$(npm --version)"',
+  'echo "npm $have is too old for trusted publishing (needs $need)" >&2',
+  'npm publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \\',
+];
+
 function violations(text: string): string[] {
   const found: string[] = [];
   const lines = text.split("\n");
@@ -180,6 +204,9 @@ function violations(text: string): string[] {
       const fetch = tagStep.run.split("\n").findIndex((l) => /\bgit fetch\b/.test(l));
       if (guard < 0 || guard > fetch) found.push(`${job.name}: tag form checked before the fetch`);
       if (!failsClosed(tagStep)) found.push(`${job.name}: tag check fails closed`);
+      if (commands(tagStep.run).join("\n") !== tagCheckCommands.join("\n")) {
+        found.push(`${job.name}: tag check runs exactly the guard, the fetch, and the check`);
+      }
     }
     const firstSetup = stepIndex(job, (s) => (s.uses ?? "").startsWith("actions/setup-node@") || installs.test(s.uses ?? "") || installs.test(s.run));
     if (tagCheck < 0 || (firstSetup >= 0 && firstSetup < tagCheck)) found.push(`${job.name}: tag check before any setup or install`);
@@ -199,13 +226,16 @@ function violations(text: string): string[] {
         if (step.uses && !step.uses.startsWith("actions/")) found.push(`publish: GitHub-owned actions only: ${step.uses}`);
         if (installs.test(step.uses ?? "") || installs.test(step.run)) found.push("publish: installs nothing");
         const tools = /\b(?:pnpm|yarn|npx|node|corepack|bun|deno)\b/.test(step.run);
-        const npm = [...step.run.matchAll(/(?:^\s*|[;&|]\s*|\$\(\s*)npm\s+([\w-]+)/gm)].some((m) => m[1] !== "publish" && m[1] !== "--version");
+        const npm = commands(step.run).some((l) => /\bnpm\b/.test(l) && !publishNpmLines.includes(l));
         if (tools || npm) found.push("publish: runs only the release scripts and npm publish");
       }
       const tarballCheck = stepIndex(job, (s) => s.run.includes("scripts/verify-release-tarball.sh"));
       const publish = stepIndex(job, (s) => /\bnpm publish\b/.test(s.run));
       const tarballStep = job.steps[tarballCheck];
       if (tarballStep && !failsClosed(tarballStep)) found.push("publish: tarball check fails closed");
+      if (tarballStep && commands(tarballStep.run).join("\n") !== tarballCheckCommands.join("\n")) {
+        found.push("publish: tarball check runs exactly the check");
+      }
       if (tarballCheck < 0 || tarballCheck < tagCheck || publish < tarballCheck) {
         found.push("publish: tag check, then tarball check, then publish");
       }
@@ -356,6 +386,27 @@ describe("release.yml", () => {
     }
     const negated = mutate(/(publish:[\s\S]*?)scripts\/verify-release-tag\.sh "\$TAG"/, '$1! scripts/verify-release-tag.sh "$TAG"');
     expect(violations(negated)).toContain("publish: tag check fails closed");
+  });
+
+  // T5 AC-7: nothing wraps a check so that its failure is lost.
+  it("refuses a check wrapped in other commands", () => {
+    const background = mutate(/(run: scripts\/verify-release-tarball\.sh .*)/, "$1 &");
+    expect(violations(background)).toContain("publish: tarball check runs exactly the check");
+    const chained = mutate(/(  build:[\s\S]*?scripts\/verify-release-tag\.sh "\$TAG" refs\/remotes\/origin\/main)/, "$1 && :");
+    expect(violations(chained)).toContain("build: tag check runs exactly the guard, the fetch, and the check");
+    const wrapped = mutate(
+      /(  check:[\s\S]*?)(scripts\/verify-release-tag\.sh "\$TAG" refs\/remotes\/origin\/main)/,
+      "$1if $2; then :; fi",
+    );
+    expect(violations(wrapped)).toContain("check: tag check runs exactly the guard, the fetch, and the check");
+  });
+
+  // T5 AC-7: npm runs in the publish job only on the lines that need it.
+  it("refuses npm in any other form in the publish job", () => {
+    for (const command of ["echo `npm pack`", 'bash -c "npm pack"', "env npm pack"]) {
+      const text = mutate("      - name: Check the tarball\n", `      - run: ${command}\n      - name: Check the tarball\n`);
+      expect(violations(text)).toContain("publish: runs only the release scripts and npm publish");
+    }
   });
 
   // T5 AC-7: no npm token or other secret reaches the run.
