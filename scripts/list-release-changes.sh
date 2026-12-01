@@ -40,9 +40,11 @@ unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PA
 # git log -z hands each commit over as hash, date, author, and subject on their
 # own lines, so a tab or anything else in a field cannot shift the columns.
 # Each field is decoded as UTF-8 (invalid bytes become U+FFFD, so no removal
-# below can join bytes into a new character), tabs become spaces, every control,
-# format, line, and paragraph separator character is dropped, and every
-# character Markdown or HTML reads as inline markup is written as a numeric
+# below can join bytes into a new character) and tabs become spaces. Dropped:
+# control, format, separator, private-use, and unassigned characters,
+# enclosing marks, and the blank filler letters U+115F, U+1160, U+3164, U+FFA0,
+# U+2800; runs of combining marks are cut to two. Every character Markdown or
+# HTML reads as inline markup is written as a numeric
 # character reference, so no entry can hide or disguise the ones around it.
 changes="$(git log -z --full-history --format='%H%n%cs%n%an%n%s' "$commit" -- \
   .github/allowed_signers \
@@ -59,7 +61,8 @@ changes="$(git log -z --full-history --format='%H%n%cs%n%an%n%s' "$commit" -- \
       for (@text) {
         $_ = decode("UTF-8", $_);
         s/\t/ /g;
-        s/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]//g;
+        s/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Me}\x{115f}\x{1160}\x{3164}\x{ffa0}\x{2800}]//g;
+        s/(\p{Mn}{2})\p{Mn}+/$1/g;
         s/([&<>`|\$\\!\[\]()*_~])/"&#" . ord($1) . ";"/ge;
         $_ = encode("UTF-8", $_);
       }

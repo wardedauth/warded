@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -224,6 +224,43 @@ describe("list-release-changes", () => {
     });
     const first = (list(repo).stdout.split("\n")[0] ?? "").split("\t");
     expect(first.slice(2)).toEqual(["Eve docs: fix typo", "add release key with a tab"]);
+  });
+
+  // T5 AC-6: a record git log hands over in another shape stops the listing instead of cutting it short
+  it("refuses a malformed git log record without printing a partial list", () => {
+    const repo = newRepo();
+    const realGit = execFileSync("bash", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = mkdtempSync(join(work, "bin-"));
+    const valid = `${"a".repeat(40)}\n2026-01-01\nTest\nadd a signer`;
+    const malformed = `${"b".repeat(40)}\n+10000-01-01\nTest\nadd a key`;
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\nif [ "$1" = log ]; then printf '%s\\0%s' '${valid}' '${malformed}'; exit 0; fi\nexec '${realGit}' "$@"\n`,
+    );
+    chmodSync(join(bin, "git"), 0o755);
+    const run = spawnSync("bash", [script, "refs/heads/main"], {
+      cwd: repo,
+      env: { ...gitEnv, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(1);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain("cannot read the history of refs/heads/main");
+  });
+
+  // T5 AC-6: combining marks stacked on one character, and blank filler letters
+  it("caps combining marks and drops blank fillers", () => {
+    const repo = newRepo();
+    const zalgo = `a${"\u0301".repeat(40)}b\u20dd`;
+    writeFileSync(join(repo, ".github/allowed_signers"), "a\nb\n");
+    git(repo, "add", "-A");
+    // On stdin, because git on macOS precomposes Unicode in arguments.
+    execFileSync("git", ["commit", "-q", "-F", "-"], {
+      cwd: repo,
+      env: gitEnv,
+      input: `${zalgo}c\u3164\u115f\u1160\uffa0\u2800d\ue000e\n`,
+    });
+    expect(subjects(list(repo).stdout)[0]).toBe("a\u0301\u0301bcde");
   });
 
   // T5 AC-6: a replace object that hides the commit adding a signer
