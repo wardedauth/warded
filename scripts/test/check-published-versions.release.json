@@ -1,0 +1,84 @@
+{
+  "attestations": {
+    "attestations": [
+      {
+        "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+        "bundle": {
+          "dsseEnvelope": {
+            "payloadType": "application/vnd.in-toto+json",
+            "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjAuMSIsInN1YmplY3QiOlt7Im5hbWUiOiJwa2c6bnBtLyU0MHdhcmRlZC9jb3JlQDAuMC4yIiwiZGlnZXN0Ijp7InNoYTUxMiI6IjMxZWUxY2FiNjg0MzlmNDMzYTk5OTdkNGQ3ZDRlNzE0Mzg1NGY4ZjhkZjE3MDI0Mjg2ODNlN2E0NzFmYWEyYTA5NjFiNmFlYTVjNGEwM2RlNjE0NTRlODNmMjJmNDEyMDA5YjgwZGQ4NmJjMWUyNTU3NmNkODc2ODQwNWYxNGFhIn19XSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vZ2l0aHViLmNvbS9ucG0vYXR0ZXN0YXRpb24vdHJlZS9tYWluL3NwZWNzL3B1Ymxpc2gvdjAuMSIsInByZWRpY2F0ZSI6eyJuYW1lIjoiQHdhcmRlZC9jb3JlIiwidmVyc2lvbiI6IjAuMC4yIiwicmVnaXN0cnkiOiJodHRwczovL3JlZ2lzdHJ5Lm5wbWpzLm9yZyJ9fQ=="
+          }
+        }
+      },
+      {
+        "predicateType": "https://slsa.dev/provenance/v1",
+        "bundle": {
+          "dsseEnvelope": {
+            "payloadType": "application/vnd.in-toto+json",
+            "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJzdWJqZWN0IjpbeyJuYW1lIjoicGtnOm5wbS8lNDB3YXJkZWQvY29yZUAwLjAuMiIsImRpZ2VzdCI6eyJzaGE1MTIiOiIzMWVlMWNhYjY4NDM5ZjQzM2E5OTk3ZDRkN2Q0ZTcxNDM4NTRmOGY4ZGYxNzAyNDI4NjgzZTdhNDcxZmFhMmEwOTYxYjZhZWE1YzRhMDNkZTYxNDU0ZTgzZjIyZjQxMjAwOWI4MGRkODZiYzFlMjU1NzZjZDg3Njg0MDVmMTRhYSJ9fV0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL3Nsc2EuZGV2L3Byb3ZlbmFuY2UvdjEiLCJwcmVkaWNhdGUiOnsiYnVpbGREZWZpbml0aW9uIjp7ImJ1aWxkVHlwZSI6Imh0dHBzOi8vc2xzYS1mcmFtZXdvcmsuZ2l0aHViLmlvL2dpdGh1Yi1hY3Rpb25zLWJ1aWxkdHlwZXMvd29ya2Zsb3cvdjEiLCJleHRlcm5hbFBhcmFtZXRlcnMiOnsid29ya2Zsb3ciOnsicmVmIjoicmVmcy90YWdzL3YwLjAuMiIsInJlcG9zaXRvcnkiOiJodHRwczovL2dpdGh1Yi5jb20vd2FyZGVkYXV0aC93YXJkZWQiLCJwYXRoIjoiLmdpdGh1Yi93b3JrZmxvd3MvcmVsZWFzZS55bWwifX0sImludGVybmFsUGFyYW1ldGVycyI6eyJnaXRodWIiOnsiZXZlbnRfbmFtZSI6InJlbGVhc2UiLCJyZXBvc2l0b3J5X2lkIjoiMTQ3Nzg4NDM1MSIsInJlcG9zaXRvcnlfb3duZXJfaWQiOiIzNjMwOTE1ODgifX0sInJlc29sdmVkRGVwZW5kZW5jaWVzIjpbeyJ1cmkiOiJnaXQraHR0cHM6Ly9naXRodWIuY29tL3dhcmRlZGF1dGgvd2FyZGVkQHJlZnMvdGFncy92MC4wLjIiLCJkaWdlc3QiOnsiZ2l0Q29tbWl0IjoiMWM1ZTVkMjFlMjY2ZmNjNmMxZDk0OTI2NWM4NWY3NjBhOTY1YjM2MyJ9fV19LCJydW5EZXRhaWxzIjp7ImJ1aWxkZXIiOnsiaWQiOiJodHRwczovL2dpdGh1Yi5jb20vYWN0aW9ucy9ydW5uZXIvZ2l0aHViLWhvc3RlZCJ9LCJtZXRhZGF0YSI6eyJpbnZvY2F0aW9uSWQiOiJodHRwczovL2dpdGh1Yi5jb20vd2FyZGVkYXV0aC93YXJkZWQvYWN0aW9ucy9ydW5zLzQ2NjcwOTYwODc3L2F0dGVtcHRzLzIifX19fQ=="
+          }
+        }
+      }
+    ]
+  },
+  "runAttempt": {
+    "id": 46670960877,
+    "name": "release",
+    "head_branch": "v0.0.2",
+    "head_sha": "1c5e5d21e266fcc6c1d949265c85f760a965b363",
+    "path": ".github/workflows/release.yml",
+    "display_title": "v0.0.2",
+    "run_number": 1,
+    "event": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "workflow_id": 437057535,
+    "html_url": "https://github.com/wardedauth/warded/actions/runs/46670960877",
+    "created_at": "2026-12-01T15:04:43Z",
+    "updated_at": "2026-12-01T15:12:41Z",
+    "actor": {
+      "login": "skraus2",
+      "id": 64831402,
+      "type": "User"
+    },
+    "run_attempt": 2,
+    "run_started_at": "2026-12-01T15:04:40Z",
+    "triggering_actor": {
+      "login": "skraus2",
+      "id": 64831402,
+      "type": "User"
+    },
+    "head_commit": {
+      "id": "1c5e5d21e266fcc6c1d949265c85f760a965b363"
+    },
+    "repository": {
+      "id": 1477884351,
+      "name": "warded",
+      "full_name": "wardedauth/warded",
+      "private": false,
+      "owner": {
+        "login": "wardedauth",
+        "id": 363091588,
+        "type": "Organization"
+      }
+    }
+  },
+  "approvals": [
+    {
+      "user": {
+        "login": "LucaGruillich",
+        "id": 123875400,
+        "type": "User"
+      },
+      "state": "approved",
+      "comment": "",
+      "environments": [
+        {
+          "id": 29150048455,
+          "name": "npm-publish",
+          "can_admins_bypass": false
+        }
+      ]
+    }
+  ]
+}
