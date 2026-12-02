@@ -1,6 +1,6 @@
 # T11 — Logo, tagline, and badges at the head of both READMEs
 
-Status: draft (2026-12-02), waiting for acceptance
+Status: accepted (2026-12-02)
 
 ## Goal
 
