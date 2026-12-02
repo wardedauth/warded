@@ -13,7 +13,8 @@ Spec: [`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md)
 AC-6 (the trusted publisher setting) is a maintainer's step after S1's merge and must be
 done before AC-7 starts. AC-7 (the release `0.0.3`) follows the merges of S2 and S3 and
 AC-6; its observations are added to the spec in a later pull request, or lead to a
-revision of this plan. AC-5 and AC-10 can be checked together after S3's merge.
+revision of this plan. AC-10 is checked in S3's pull request, which all maintainers
+approve anyway, and is a precondition of AC-7 next to AC-6; AC-5 can be checked with it.
 
 ## Notes per slice
 
@@ -42,8 +43,9 @@ publisher.
 `GOVERNANCE.md` is a significant change and needs the approval of all maintainers in this
 pull request (ADR 0010, "Changes to this document"); ADR 0013 stays as it is, because an
 accepted ADR is never rewritten, and ADR 0014 extends it. In `GOVERNANCE.md` (Releases),
-"Start one release at a time", "Rejecting on npm", and the monthly look change as the
-spec's section "Ending an abandoned release" requires; checklist section 13 gets the
+"Start one release at a time", "Rejecting on npm", the monthly look, and the
+removed-version exemption under "Checking published versions" change as the spec's section
+"Ending an abandoned release" and its Documents require; checklist section 13 gets the
 question for it. The threat model names no rule for abandoned releases and stays as it is.
 Runbook text only: AC-10 is manual, and no test changes.
 
@@ -52,8 +54,11 @@ Runbook text only: AC-10 is manual, and no test changes.
 `release.yml` is already in `paths.deep`. Its invariant test, the only automated guard for
 AC-1 to AC-4, was not; Simon added `scripts/test/release-*.test.ts` to `paths.deep` on
 2026-12-02, before S1 (it covers `release-workflow.test.ts` and `release-version.test.ts`).
-S2 is a version bump and needs no glob. S3 changes only documents; it runs deep because
-it changes the release runbook at the trust boundary, and needs no new glob.
+S2 is a version bump and needs no glob. S3 changes only documents, none of them in
+`paths.deep`; it runs deep by this plan, above the minimum the classification sets,
+because it changes the release runbook at the trust boundary. Whether `GOVERNANCE.md` joins
+`paths.deep`, so that later changes to the runbook run deep without a plan saying so, is
+Simon's call (the adapter is his).
 
 ## Budget
 

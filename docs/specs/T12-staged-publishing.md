@@ -147,24 +147,35 @@ access blocks every later release, and the monthly look never rejects its stage.
   own: the deadline and the notice cover a starter who is silent or has lost access.
 - **Notice (decision 7).** When the 14 days have passed, a maintainer other than the starter
   tells the starter and all maintainers which release and version it is, and that it will be
-  ended no earlier than 3 days later. Until then only the starter ends the release, by
-  approving its staged version after every check under Approval on npm, or by abandoning
-  it; an answer alone does not stop the 3 days. The monthly look sends this notice for every
-  release in progress whose GitHub release is more than 14 days old and whose staged version
-  is not approved.
-- **Ending (decision 8).** The maintainer who ends the release rejects the waiting
-  deployment of its run in `npm-publish`, or cancels the run if it has not reached the
-  environment, and rejects its staged version, if any, as under "Rejecting on npm" (the
-  record, the tarball, the audit log, the run match). They then tell all maintainers the
-  reason for abandoning, what they rejected or cancelled, and the stage's record. A
-  staged version approved on npm before it is rejected ends the release as approved, not as
+  ended no earlier than 3 days later; the first such notice starts the 3 days. Until then
+  only the starter ends the release as approved or abandoned, by approving its staged
+  version after every check under Approval on npm, or by abandoning it (the approver in
+  `npm-publish` still rejects the deployment when a check fails); an answer alone does not
+  stop the 3 days. The monthly look sends this notice for every release in progress whose
+  GitHub release is more than 14 days old and whose staged version is not approved; if the
+  maintainer doing the monthly look started that release, they approve or abandon it
+  instead.
+- **Ending (decision 8).** The maintainer who ends the release first cancels its run if it
+  has not completed (cancelling also stops a deployment waiting in `npm-publish`) and waits
+  until GitHub shows the run completed; the release ends at that moment. Then they do the
+  checks under Approval on npm that need no approval, as the starter would (the tag object
+  is the one the starter shared before the push), and reject, each as under "Rejecting on
+  npm" (the record, the tarball, the audit log, the run match): the release's staged
+  version, if any, and every other stage that does not match the run of a release in
+  progress, each of those as an incident. They then tell all maintainers the reason for
+  abandoning, the run they cancelled, and the record of each rejected stage. A staged
+  version approved on npm before it is rejected ends the release as approved, not as
   abandoned.
 - **Incidents (decisions 8 and 9).** Rejecting the staged version of an abandoned release is
   not a security incident only if the stage matches the run of its release (as under
-  "Rejecting on npm"), no check under "Before approving" or "Approving on npm" that was done
-  failed, and the organization audit log shows no change that all maintainers did not agree
-  to. Otherwise it is an incident (`SECURITY.md`), and so is every stage from the run of a
-  release staged after that release was ended.
+  "Rejecting on npm"); no check under "Before approving" or "Approving on npm" failed, in
+  the results of the maintainer who ends the release or as any other maintainer reported
+  it, other than the two that keep their own exemption under "Rejecting on npm" (an attempt
+  that failed after npm accepted the stage, a wrong dist-tag); and the organization audit
+  log shows no change to the required settings, `.github/allowed_signers`, `release.yml`,
+  or the release scripts since the release's GitHub release that all maintainers did not
+  agree to. Otherwise it is an incident (`SECURITY.md`), and so is every stage from the run
+  of a release ended as abandoned that is staged after that release ended.
 
 ### Published-versions check
 
@@ -197,7 +208,10 @@ staged or approved version, the check is revised by a new decision and a plan re
   attack test for staging.
 - ADR 0013 records decisions 1–5.
 - Revision 1: `GOVERNANCE.md` (Releases) says what the section Ending an abandoned release
-  requires, in "Start one release at a time", "Rejecting on npm", and the monthly look;
+  requires, in "Start one release at a time", "Rejecting on npm" (where "the starter first
+  rejects every staged version that matches no release run" becomes "the maintainer who
+  rejects"), the monthly look, and the removed-version exemption under "Checking published
+  versions";
   checklist section 13 asks whether the release runbook lets the other maintainers end an
   abandoned release and keeps its incident rule; ADR 0014 records decisions 6–10 and
   extends ADR 0013, which stays unchanged. The threat model does not change.
@@ -251,9 +265,10 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
   abandoned and rejects the stage, also if its starter is silent or has lost access; the
   monthly look sends the notice if nobody has.
 - **Abandoned before staging.** A run that still waits in `npm-publish`, or has not reached
-  it, when its release is ended is stopped by rejecting its deployment or cancelling it. A
-  stage from it that appears later, after an approval of the deployment or a re-run, matches
-  an abandoned release and is a security incident.
+  it, when its release is ended is cancelled, and the release ends only once GitHub shows
+  the run completed, so a stage that its own staging step was still uploading is seen
+  before the end. A stage from that run that appears after the end (a re-run, say) is a
+  security incident.
 - **Approved during the notice.** If the starter approves the staged version, after every
   check, before the other maintainer rejects it, the release ends as approved and the
   starter confirms the published-versions run as for any release.
@@ -292,7 +307,8 @@ Revision 1 (Simon, 2026-12-02, relayed: "Ja, alle A"):
 7. The starter is told twice: by the notice, which only the starter's approval or own
    abandonment ends, and by the message that ends the release, with the reason.
 8. Ending a release rejects its waiting deployment or cancels its run, and this is
-   recorded; a stage from the run of a release staged after its end is an incident.
+   recorded; a stage from the run of a release ended as abandoned that is staged after its
+   end is an incident.
 9. Rejecting the stage of an abandoned release is no incident only if the stage matches its
    release's run, no check that was done failed, and the audit log shows no unagreed change.
 10. The monthly look rejects every stage that does not match the run of a release in
