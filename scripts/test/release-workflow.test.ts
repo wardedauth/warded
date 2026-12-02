@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -120,12 +123,55 @@ const tagCheckCommands = [
 ];
 const tarballCheckCommands = ['scripts/verify-release-tarball.sh "$RUNNER_TEMP/dist" "$TAG" "warded-core-${TAG#v}.tgz" "$SHA256"'];
 
-// The only lines of the publish job that name npm.
+// The only lines of the publish job that name npm. The job stages and never
+// publishes: a version goes live only with a maintainer's approval on npm.
 const publishNpmLines = [
   'have="$(npm --version)"',
-  'echo "npm $have is too old for trusted publishing (needs $need)" >&2',
-  'npm publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \\',
+  'echo "npm $have is too old for staged publishing (needs $need)" >&2',
+  'npm stage publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \\',
 ];
+
+// The npm version check runs exactly these commands around its threshold,
+// which is the first npm with "npm stage" or newer.
+const stagingNpm = [11, 15, 0];
+const npmVersionCommands = [
+  'have="$(npm --version)"',
+  `if [ "$(printf '%s\\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then`,
+  'echo "npm $have is too old for staged publishing (needs $need)" >&2',
+  "exit 1",
+  "fi",
+];
+
+function atLeastStagingNpm(line: string | undefined): boolean {
+  const m = /^need=(\d+)\.(\d+)\.(\d+)$/.exec(line ?? "");
+  if (!m) return false;
+  const need = m.slice(1).map(Number);
+  const i = need.findIndex((n, k) => n !== stagingNpm[k]);
+  return i < 0 || (need[i] ?? 0) > (stagingNpm[i] ?? 0);
+}
+
+// The summary for the npm approver comes from the checked tarball and TAG
+// only: no output of npm, no other name of the tag.
+const summaryCommands = [
+  'tarball="warded-core-${TAG#v}.tgz"',
+  "shasum=\"$(sha1sum \"$tarball\" | cut -d' ' -f1)\"",
+  "{",
+  'echo "## Staged version"',
+  "echo",
+  'echo "Approve only the staged version that shows exactly these values, after the checks in GOVERNANCE.md (Releases). The stage ID is in the log of the staging step."',
+  "echo",
+  "printf -- '- version: %s\\n' \"${TAG#v}\"",
+  'echo "- dist-tag: latest"',
+  "printf -- '- shasum (SHA-1 of the tarball): %s\\n' \"$shasum\"",
+  '} >>"$GITHUB_STEP_SUMMARY"',
+];
+
+// The staging step runs exactly this, from the artifact directory.
+const stageCommands = [
+  'npm stage publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \\',
+  "--provenance --ignore-scripts --registry https://registry.npmjs.org/",
+];
+const artifactDirectory = "${{ runner.temp }}/dist";
 
 const jobKeys = new Set(["needs", "if", "runs-on", "timeout-minutes", "environment", "permissions", "env", "outputs", "steps"]);
 const stepKeys = new Set(["name", "id", "uses", "with", "run", "env", "working-directory"]);
@@ -222,18 +268,32 @@ const reviewedPublish = parse(`
         env:
           SHA256: \${{ needs.build.outputs.sha256 }}
         run: scripts/verify-release-tarball.sh "$RUNNER_TEMP/dist" "$TAG" "warded-core-\${TAG#v}.tgz" "$SHA256"
-      - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
+      - name: Check the npm version (staging needs 11.15.0 or newer)
         run: |
-          need=11.5.1
+          need=11.15.0
           have="$(npm --version)"
           if [ "$(printf '%s\\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
-            echo "npm $have is too old for trusted publishing (needs $need)" >&2
+            echo "npm $have is too old for staged publishing (needs $need)" >&2
             exit 1
           fi
-      - name: Publish to npm
+      - name: Write the summary for the approval on npm
         working-directory: \${{ runner.temp }}/dist
         run: |
-          npm publish "./warded-core-\${TAG#v}.tgz" --tag latest --access public \\
+          tarball="warded-core-\${TAG#v}.tgz"
+          shasum="$(sha1sum "$tarball" | cut -d' ' -f1)"
+          {
+            echo "## Staged version"
+            echo
+            echo "Approve only the staged version that shows exactly these values, after the checks in GOVERNANCE.md (Releases). The stage ID is in the log of the staging step."
+            echo
+            printf -- '- version: %s\\n' "\${TAG#v}"
+            echo "- dist-tag: latest"
+            printf -- '- shasum (SHA-1 of the tarball): %s\\n' "$shasum"
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: Stage on npm
+        working-directory: \${{ runner.temp }}/dist
+        run: |
+          npm stage publish "./warded-core-\${TAG#v}.tgz" --tag latest --access public \\
             --provenance --ignore-scripts --registry https://registry.npmjs.org/
 `);
 
@@ -374,10 +434,13 @@ function violations(source: string): string[] {
         if (installs.test(uses(step)) || installs.test(run(step))) found.push("publish: installs nothing");
         const tools = /\b(?:pnpm|yarn|npx|node|corepack|bun|deno)\b/.test(run(step));
         const npm = commands(run(step)).some((l) => /\bnpm\b/.test(l) && !publishNpmLines.includes(l));
-        if (tools || npm) found.push("publish: runs only the release scripts and npm publish");
+        if (tools || npm) found.push("publish: runs only the release scripts and npm stage publish");
+        if (/\bnpm\s+(?:publish|dist-tag)\b/.test(run(step))) found.push("publish: never npm publish or npm dist-tag");
       }
       const tarballCheck = steps.findIndex((s) => run(s).includes("scripts/verify-release-tarball.sh"));
-      const publish = steps.findIndex((s) => /\bnpm publish\b/.test(run(s)));
+      const versionCheck = steps.findIndex((s) => run(s).includes("npm --version"));
+      const summary = steps.findIndex((s) => run(s).includes("$GITHUB_STEP_SUMMARY"));
+      const stage = steps.findIndex((s) => /\bnpm stage publish\b/.test(run(s)));
       const tarballStep = steps[tarballCheck];
       if (tarballStep) {
         if (!failsClosed(run(tarballStep))) found.push("publish: tarball check fails closed");
@@ -385,10 +448,38 @@ function violations(source: string): string[] {
         if ("working-directory" in tarballStep) found.push("publish: tarball check runs in the checkout");
         if (!same(commands(run(tarballStep)), tarballCheckCommands)) found.push("publish: tarball check runs exactly the check");
       }
-      if (tarballCheck < 0 || tarballCheck < tagCheck || publish < tarballCheck) {
-        found.push("publish: tag check, then tarball check, then publish");
+      if (tarballCheck < 0 || summary < 0 || stage < 0 || tarballCheck < tagCheck || summary < tarballCheck || stage < summary) {
+        found.push("publish: tag check, then tarball check, then summary, then staging");
       }
-      if (publish >= 0 && !/--ignore-scripts/.test(run(steps[publish]))) found.push("publish: --ignore-scripts");
+      const versionStep = steps[versionCheck];
+      const versionLines = commands(run(versionStep));
+      if (
+        !versionStep ||
+        versionCheck > stage ||
+        "env" in versionStep ||
+        "working-directory" in versionStep ||
+        !atLeastStagingNpm(versionLines[0]) ||
+        !same(versionLines.slice(1), npmVersionCommands)
+      ) {
+        found.push("publish: npm 11.15.0 or newer checked before staging");
+      }
+      const summaryStep = steps[summary];
+      if (
+        !summaryStep ||
+        "env" in summaryStep ||
+        summaryStep["working-directory"] !== artifactDirectory ||
+        !same(commands(run(summaryStep)), summaryCommands)
+      ) {
+        found.push("publish: summary from the checked tarball and TAG only");
+      }
+      if (steps.filter((s) => /GITHUB_STEP_SUMMARY/.test(JSON.stringify(s))).length !== 1) {
+        found.push("publish: only the summary step writes the summary");
+      }
+      const stageStep = steps[stage];
+      if (!stageStep || "env" in stageStep || stageStep["working-directory"] !== artifactDirectory || !same(commands(run(stageStep)), stageCommands)) {
+        found.push("publish: stages exactly the checked tarball from the artifact directory");
+      }
+      if (!stageStep || !/--ignore-scripts/.test(run(stageStep))) found.push("publish: --ignore-scripts");
     }
   }
   return found;
@@ -474,7 +565,7 @@ describe("release.yml", () => {
     expect(violations(mutate(" --ignore-scripts", ""))).toContain("publish: --ignore-scripts");
     expect(violations(mutate("environment: npm-publish", "environment: other"))).toContain("publish: environment npm-publish");
     expect(violations(mutate(/run: scripts\/verify-release-tarball\.sh .*/, "run: true"))).toContain(
-      "publish: tag check, then tarball check, then publish",
+      "publish: tag check, then tarball check, then summary, then staging",
     );
   });
 
@@ -496,11 +587,11 @@ describe("release.yml", () => {
     expect(violations(contentsWrite)).toContain("check: explicit permissions");
   });
 
-  // T5 AC-7: the publish job runs no package tool besides npm publish.
+  // T5 AC-7: the publish job runs no package tool besides npm stage publish.
   it("refuses a lifecycle script or a build in the publish job", () => {
     for (const command of ["npm pack", "pnpm build", "node scripts/x.mjs"]) {
       const text = mutate("      - name: Check the tarball\n", `      - run: ${command}\n      - name: Check the tarball\n`);
-      expect(violations(text)).toContain("publish: runs only the release scripts and npm publish");
+      expect(violations(text)).toContain("publish: runs only the release scripts and npm stage publish");
     }
   });
 
@@ -522,7 +613,7 @@ describe("release.yml", () => {
 
   // T5 AC-7: no step after a check can run when the check fails, and errexit stays on.
   it("refuses a way around a failing check", () => {
-    const always = mutate("      - name: Publish to npm\n", "      - name: Publish to npm\n        if: always()\n");
+    const always = mutate("      - name: Stage on npm\n", "      - name: Stage on npm\n        if: always()\n");
     expect(violations(always)).toContain("steps: every step runs and fails the job");
     const jobTolerated = mutate(/(  publish:\n)/, "$1    continue-on-error: true\n");
     expect(violations(jobTolerated)).toContain("steps: every step runs and fails the job");
@@ -531,7 +622,7 @@ describe("release.yml", () => {
     const jobDefaults = mutate(/(  publish:\n)/, "$1    defaults:\n      run:\n        shell: sh\n");
     expect(violations(jobDefaults)).toContain("shell: no other shell or defaults");
     for (const off of ["set +o errexit", "set +eu"]) {
-      const text = mutate("      - name: Publish to npm\n", `      - run: ${off}\n      - name: Publish to npm\n`);
+      const text = mutate("      - name: Stage on npm\n", `      - run: ${off}\n      - name: Stage on npm\n`);
       expect(violations(text)).toContain("shell: errexit stays on");
     }
     const negated = mutate(/(publish:[\s\S]*?)scripts\/verify-release-tag\.sh "\$TAG"/, '$1! scripts/verify-release-tag.sh "$TAG"');
@@ -555,7 +646,7 @@ describe("release.yml", () => {
   it("refuses npm in any other form in the publish job", () => {
     for (const command of ["echo `npm pack`", 'bash -c "npm pack"', "env npm pack"]) {
       const text = mutate("      - name: Check the tarball\n", `      - run: ${command}\n      - name: Check the tarball\n`);
-      expect(violations(text)).toContain("publish: runs only the release scripts and npm publish");
+      expect(violations(text)).toContain("publish: runs only the release scripts and npm stage publish");
     }
   });
 
@@ -625,7 +716,7 @@ describe("release.yml", () => {
 
   // T5 AC-7: no npm token or other secret reaches the run.
   it("refuses a token", () => {
-    const text = mutate("      - name: Publish to npm\n", "      - name: Publish to npm\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n");
+    const text = mutate("      - name: Stage on npm\n", "      - name: Stage on npm\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n");
     expect(violations(text)).toContain("secrets: no token in the run");
   });
 
@@ -660,5 +751,108 @@ describe("release.yml", () => {
     expect(violations(broken)).toContain("yaml: parses cleanly as one document");
     const unresolved = mutate("      - run: pnpm test\n", "      - run: pnpm test\n        *missing : true\n");
     expect(violations(unresolved)).toContain("yaml: parses cleanly as one document");
+  });
+
+  // T12 AC-1: the publish job stages and never publishes; a version goes live only with the approval on npm.
+  it("refuses npm publish in the publish job", () => {
+    const publish = mutate("npm stage publish ", "npm publish ");
+    expect(violations(publish)).toContain("publish: never npm publish or npm dist-tag");
+    expect(violations(publish)).toContain("publish: tag check, then tarball check, then summary, then staging");
+    expect(violations(publish)).toContain("publish: stages exactly the checked tarball from the artifact directory");
+    expect(violations(publish)).toContain("publish: --ignore-scripts");
+    for (const command of ['npm publish "./warded-core-${TAG#v}.tgz"', "npm dist-tag add @warded/core@0.0.3 latest"]) {
+      const text = mutate("      - name: Stage on npm\n", `      - run: ${command}\n      - name: Stage on npm\n`);
+      expect(violations(text)).toContain("publish: never npm publish or npm dist-tag");
+      expect(violations(text)).toContain("publish: runs only the release scripts and npm stage publish");
+    }
+    const tag = mutate("--tag latest --access public", "--tag next --access public");
+    expect(violations(tag)).toContain("publish: stages exactly the checked tarball from the artifact directory");
+    const provenance = mutate(" --provenance --ignore-scripts", " --ignore-scripts");
+    expect(violations(provenance)).toContain("publish: stages exactly the checked tarball from the artifact directory");
+    const elsewhere = mutate(/(- name: Stage on npm\n        working-directory: )\$\{\{ runner\.temp \}\}\/dist/, "$1.");
+    expect(violations(elsewhere)).toContain("publish: stages exactly the checked tarball from the artifact directory");
+    const noStage = mutate(/      - name: Stage on npm\n[\s\S]*$/, "");
+    expect(violations(noStage)).toContain("publish: tag check, then tarball check, then summary, then staging");
+    expect(violations(noStage)).toContain("publish: --ignore-scripts");
+  });
+
+  // T12 AC-2: the job needs an npm with "npm stage"; a lower threshold is refused.
+  it("refuses an npm older than 11.15.0", () => {
+    for (const need of ["11.5.1", "11.14.9", "10.99.0", "11.15", "0"]) {
+      const text = mutate("need=11.15.0", `need=${need}`);
+      expect(violations(text)).toContain("publish: npm 11.15.0 or newer checked before staging");
+    }
+    for (const need of ["11.15.1", "11.20.0", "12.0.0"]) {
+      expect(violations(mutate("need=11.15.0", `need=${need}`))).toEqual(["publish: as reviewed"]);
+    }
+    const tolerant = mutate(/(\n *)exit 1\n( *)fi/, "$1true\n$2fi");
+    expect(violations(tolerant)).toContain("publish: npm 11.15.0 or newer checked before staging");
+    const noCheck = mutate(/      - name: Check the npm version[^\n]*\n        run: \|\n(?: {10}.*\n)+/, "");
+    expect(violations(noCheck)).toContain("publish: npm 11.15.0 or newer checked before staging");
+  });
+
+  // T12 AC-3: the summary for the npm approver holds version, dist-tag, and the SHA-1 shasum of the checked tarball.
+  it("writes the tarball's shasum to the summary before staging", () => {
+    const summary = list(obj(obj(obj(parse(workflow)).jobs).publish).steps).find((s) => run(s).includes("$GITHUB_STEP_SUMMARY"));
+    expect(summary?.["working-directory"]).toBe(artifactDirectory);
+    const dir = mkdtempSync(join(tmpdir(), "release-summary-"));
+    try {
+      const tarball = randomBytes(4096);
+      writeFileSync(join(dir, "warded-core-0.0.3.tgz"), tarball);
+      const script = join(dir, "summary.sh");
+      writeFileSync(script, run(summary));
+      const out = join(dir, "summary.md");
+      // As GitHub runs "shell: bash": bash --noprofile --norc -eo pipefail.
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], {
+        cwd: dir,
+        env: { PATH: process.env.PATH, TAG: "v0.0.3", GITHUB_STEP_SUMMARY: out },
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(0);
+      const sha1 = createHash("sha1").update(tarball).digest("hex");
+      const written = readFileSync(out, "utf8");
+      expect(written).toContain("- version: 0.0.3\n");
+      expect(written).toContain("- dist-tag: latest\n");
+      expect(written).toContain(`- shasum (SHA-1 of the tarball): ${sha1}\n`);
+      expect(written).not.toContain("v0.0.3");
+      // A missing tarball fails the step instead of writing an empty shasum.
+      rmSync(join(dir, "warded-core-0.0.3.tgz"));
+      const missing = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], {
+        cwd: dir,
+        env: { PATH: process.env.PATH, TAG: "v0.0.3", GITHUB_STEP_SUMMARY: join(dir, "missing.md") },
+        encoding: "utf8",
+      });
+      expect(missing.status).not.toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // T12 AC-3: nothing from npm and no other name of the tag reaches the summary, and it comes before staging.
+  it("refuses a summary from npm's output, outside TAG, or after staging", () => {
+    const fromNpm = mutate(`shasum="$(sha1sum "$tarball" | cut -d' ' -f1)"`, 'shasum="$(npm view @warded/core dist.shasum)"');
+    expect(violations(fromNpm)).toContain("publish: summary from the checked tarball and TAG only");
+    expect(violations(fromNpm)).toContain("publish: runs only the release scripts and npm stage publish");
+    const sha256 = mutate(`shasum="$(sha1sum "$tarball"`, `shasum="$(sha256sum "$tarball"`);
+    expect(violations(sha256)).toContain("publish: summary from the checked tarball and TAG only");
+    const refName = mutate(`%s\\n' "\${TAG#v}"`, `%s\\n' "\${GITHUB_REF_NAME#v}"`);
+    expect(violations(refName)).toContain("publish: summary from the checked tarball and TAG only");
+    const expression = mutate(`%s\\n' "\${TAG#v}"`, `%s\\n' "\${{ github.event.release.tag_name }}"`);
+    expect(violations(expression)).toContain("publish: no expression inside a run block");
+    expect(violations(expression)).toContain("publish: summary from the checked tarball and TAG only");
+    const stepEnv = mutate(
+      "      - name: Write the summary for the approval on npm\n",
+      "      - name: Write the summary for the approval on npm\n        env:\n          VERSION: ${{ github.event.release.name }}\n",
+    );
+    expect(violations(stepEnv)).toContain("publish: summary from the checked tarball and TAG only");
+    const elsewhere = mutate(/(- name: Write the summary for the approval on npm\n        working-directory: )\$\{\{ runner\.temp \}\}\/dist/, "$1.");
+    expect(violations(elsewhere)).toContain("publish: summary from the checked tarball and TAG only");
+    const teed = mutate("--registry https://registry.npmjs.org/\n", '--registry https://registry.npmjs.org/ | tee -a "$GITHUB_STEP_SUMMARY"\n');
+    expect(violations(teed)).toContain("publish: only the summary step writes the summary");
+    const after = mutate(/(      # For the maintainer who approves on npm[\s\S]*?)(      # Run from the artifact directory[\s\S]*)$/, "$2\n$1");
+    expect(violations(after)).toContain("publish: tag check, then tarball check, then summary, then staging");
+    const noSummary = mutate(/      # For the maintainer who approves on npm[\s\S]*?(      # Run from the artifact directory)/, "$1");
+    expect(violations(noSummary)).toContain("publish: tag check, then tarball check, then summary, then staging");
+    expect(violations(noSummary)).toContain("publish: summary from the checked tarball and TAG only");
   });
 });
