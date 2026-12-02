@@ -6,7 +6,7 @@ Spec: [`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md)
 
 | Slice | ACs | Areas | Path | Budget | Depends on |
 |---|---|---|---|---|---|
-| S1 — Stage instead of publish, runbook, threat model | AC-1, AC-2, AC-3, AC-4, AC-5 | `.github/workflows/release.yml`, `scripts/test/release-workflow.test.ts`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0013-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 250 | the `paths.deep` glob below, in the adapter before S1 starts |
+| S1 — Stage instead of publish, runbook, threat model | AC-1, AC-2, AC-3, AC-4, AC-5 | `.github/workflows/release.yml`, `scripts/test/release-workflow.test.ts`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0013-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 250 | none |
 | S2 — Version 0.0.3 for the staged test release | AC-8, AC-9 | `packages/warded/package.json`, `packages/warded/src/index.ts`, `packages/warded/test/index.test.ts`, `scripts/test/release-version.test.ts` | standard | 10 | S1 merged |
 
 AC-6 (the trusted publisher setting) is a maintainer's step after S1's merge and must be
@@ -38,9 +38,10 @@ publisher.
 
 ## Adapter
 
-`release.yml` is already in `paths.deep`, but its invariant test is not, although it is
-the only automated guard for AC-1 to AC-4. Proposed for Simon, in the adapter before S1
-starts: `scripts/test/release-workflow*`. S2 is a version bump and needs none.
+`release.yml` is already in `paths.deep`. Its invariant test, the only automated guard for
+AC-1 to AC-4, was not; Simon added `scripts/test/release-*.test.ts` to `paths.deep` on
+2026-12-02, before S1 (it covers `release-workflow.test.ts` and `release-version.test.ts`).
+S2 is a version bump and needs no glob.
 
 ## Budget
 

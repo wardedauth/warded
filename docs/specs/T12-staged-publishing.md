@@ -1,6 +1,6 @@
 # T12 — Stage releases on npm for a maintainer's approval
 
-Status: draft
+Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen")
 
 ## Goal
 
