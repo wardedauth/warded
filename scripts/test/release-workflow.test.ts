@@ -789,8 +789,16 @@ describe("release.yml", () => {
     }
     const tolerant = mutate(/(\n *)exit 1\n( *)fi/, "$1true\n$2fi");
     expect(violations(tolerant)).toContain("publish: npm 11.15.0 or newer checked before staging");
-    const noCheck = mutate(/      - name: Check the npm version[^\n]*\n        run: \|\n(?: {10}.*\n)+/, "");
+    const versionBlock = /      - name: Check the npm version[^\n]*\n        run: \|\n(?: {10}.*\n)+/;
+    const noCheck = mutate(versionBlock, "");
     expect(violations(noCheck)).toContain("publish: npm 11.15.0 or newer checked before staging");
+    const block = versionBlock.exec(workflow)?.[0] ?? "";
+    const afterStaging = `${noCheck}\n${block}`;
+    expect(violations(afterStaging)).toContain("publish: npm 11.15.0 or newer checked before staging");
+    const stepEnv = mutate(/(      - name: Check the npm version[^\n]*\n)/, "$1        env:\n          npm_config_globalconfig: ./npmrc\n");
+    expect(violations(stepEnv)).toContain("publish: npm 11.15.0 or newer checked before staging");
+    const elsewhere = mutate(/(      - name: Check the npm version[^\n]*\n)/, "$1        working-directory: /tmp/other\n");
+    expect(violations(elsewhere)).toContain("publish: npm 11.15.0 or newer checked before staging");
   });
 
   // T12 AC-3: the summary for the npm approver holds version, dist-tag, and the SHA-1 shasum of the checked tarball.

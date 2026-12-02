@@ -107,13 +107,18 @@ that no single person or company can stall or capture it.
     concluded `success`; and the deployment of that attempt was approved in `npm-publish`
     by the other maintainer. A run or attempt under the same tag name alone does not
     count;
-  - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
+  - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary,
+    and where npm shows the stage ID, it equals the one in the log of that attempt's
+    staging step;
   - the checks under "Before approving" were done by the approver in `npm-publish`.
 
   The starter approves one version at a time, never several at once.
 - **Rejecting on npm.** If anything does not match, the starter rejects every staged
   version that matches no release run and tells the other maintainers; each of them is a
-  security incident ([SECURITY.md](SECURITY.md)). The release's own staged version is
+  security incident ([SECURITY.md](SECURITY.md)). A rejection removes the stage for
+  good, so before rejecting such a stage the starter records its stage ID, who staged
+  it, its version, dist-tag, shasum, and provenance, keeps its tarball (`npm stage
+  download`), and checks the organization audit log. The release's own staged version is
   approved only after that, and only if it passes every check above; otherwise it is
   rejected too. A stage whose attempt failed after npm accepted it (a network error on
   the response, a cancelled job) is rejected. A rejection ends the release, and a
@@ -139,8 +144,11 @@ that no single person or company can stall or capture it.
     scheduled workflows after 60 days without activity) and that in its last scheduled run
     the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one
     user of a failed run, and that user can be the account under attack. At the same
-    time, the maintainer looks at the staged versions of `@warded/core` on npm and
-    rejects any that does not belong to a release in progress.
+    time, the maintainer checks on npm that the trusted publisher of `@warded/core` still
+    allows staging only, and looks at its staged versions: a stage of an abandoned
+    release is rejected, and the maintainers tell each other; any other stage that
+    belongs to no release in progress is a security incident, handled as under
+    "Rejecting on npm". The published-versions check cannot see staged versions.
   - Every `not proven` result is a security incident ([SECURITY.md](SECURITY.md)), and so
     is every `could not check`, except one from a source error followed by a passing run.
     `pending` within the hour is not. Nor is an unknown removed version that is a stage

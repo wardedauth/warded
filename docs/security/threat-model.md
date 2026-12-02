@@ -113,7 +113,10 @@ maintainer who approves on npm (the trusted publisher):
   `release.yml`, environment `npm-publish`, set only after the environment is
   protected; its only allowed action is staging (publish and dist-tag are off), so a
   direct publish through it is refused; no other trusted publisher exists for any
-  `@warded` package.
+  `@warded` package. A maintainer sets the allowed action right after the workflow that
+  stages is merged and before the next release; the maintainer who approves on npm and
+  the monthly look (`GOVERNANCE.md`, Releases) check it. Nothing in the repository can
+  read it: while publish is allowed, a changed workflow can publish directly.
 
 Remaining risk: a repository admin can change the GitHub settings, and one compromised
 admin account can still run a changed workflow and stage a version without a signing key
