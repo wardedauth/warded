@@ -81,7 +81,11 @@ without a comment period, because the project is before its first beta
 ## Consequences
 
 - This extends ADR 0013; its decisions stay as they are. `GOVERNANCE.md` (Releases) gains
-  the rules above, and section 13 of the security checklist asks for them.
+  the rules above, and section 13 of the security checklist asks for them. The runbook
+  holds the details: the maintainer who ends a release cancels its run and waits until it
+  completed before rejecting any stage, does the checks on npm that need no approval
+  itself, and reads unagreed changes from the audit log (settings) and the history on
+  `main` (release files), as before an approval.
 - A release that is never approved now ends at the latest about 17 days after its GitHub
   release, plus up to a month until the next monthly look if nobody sends the notice
   earlier.
