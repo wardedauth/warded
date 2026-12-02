@@ -349,7 +349,7 @@ package contents; opening issues or advisories automatically.
 | AC-5 | `scripts/test/check-published-versions.test.ts` "refuses a version without a second person's approval" |
 | AC-6 | `scripts/test/check-published-versions.test.ts` "accepts a pinned version only by its pinned integrity" |
 | AC-7 | `scripts/test/check-published-versions.test.ts` "refuses unknown removed versions and dist-tags on unproven versions" |
-| AC-8 | `scripts/test/check-published-versions.test.ts` "fails closed when a source cannot be read" |
+| AC-8 | `scripts/test/check-published-versions.test.ts` "fails closed when a source cannot be read", "fails closed on a missing field", "fails closed when the repository or the pin file cannot be read" |
 | AC-9 | `scripts/test/check-published-versions.test.ts` "reports every version and keeps the token to GitHub" |
 | AC-10 | `scripts/test/published-versions-workflow.test.ts` "keeps the check workflow read-only and on main" |
 | AC-11 | manual (Simon) |

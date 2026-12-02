@@ -9,9 +9,9 @@
 // it checks against the fixed sources, prints the rows as a table (also to the
 // job summary), and exits non-zero for any finding.
 import { spawnSync } from "node:child_process";
-import { accessSync, appendFileSync, constants, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { accessSync, appendFileSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NAME = "@warded/core";
@@ -67,7 +67,7 @@ function readPins(pins) {
   if (
     !isObject(repository) ||
     Object.keys(repository).toSorted().join() !== "id,ownerId" ||
-    !Object.values(repository).every((id) => typeof id === "string" && /^[0-9]+$/.test(id))
+    !Object.values(repository).every((id) => typeof id === "string" && /^[1-9][0-9]*$/.test(id))
   ) {
     return "a broken repository entry";
   }
@@ -187,7 +187,9 @@ async function checkProvenance(fetch, version, dist, commit, ids) {
     if (deps.length !== 1 || deps[0]?.uri !== `git+${REPOSITORY}@refs/tags/${tag}` || deps[0].digest?.gitCommit !== commit) {
       return `the source commit is not the commit of ${tag}`;
     }
-    if (!run) return "the invocation is not a run attempt of wardedauth/warded";
+    if (!run || !run.slice(1).every((n) => Number.isSafeInteger(Number(n)))) {
+      return "the invocation is not a run attempt of wardedauth/warded";
+    }
     if (repositoryId !== ids.id) return "the repository ID is not the pinned one";
     if (ownerId !== ids.ownerId) return "the owner ID is not the pinned one";
     return null;
@@ -379,7 +381,15 @@ export async function main({ argv = [], env, fetch, write, pinsPath = PINS }) {
   return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === SELF) {
+// Node resolves symbolic links in the main module's path, so the path it was started with is resolved as well.
+const started = (() => {
+  try {
+    return realpathSync(process.argv[1] ?? "");
+  } catch {
+    return undefined;
+  }
+})();
+if (started === realpathSync(SELF)) {
   process.exitCode = await main({
     argv: process.argv.slice(2),
     env: process.env,

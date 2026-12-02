@@ -749,6 +749,13 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
         "rule 4 (approval): no approval for npm-publish by a user other than the triggering actor",
       ],
       ["4.1.3", { attempt: { ...pending, head_sha: other } }, "not proven", run3("the run's head commit is not the commit of v4.1.3")],
+      // A run number beyond the safe integers would be rounded to another run's number.
+      [
+        "4.2.0",
+        { statement: { "predicate.runDetails.metadata.invocationId": `https://github.com/wardedauth/warded/actions/runs/${2n ** 53n + 1n}/attempts/1` } },
+        "not proven",
+        "rule 2 (provenance): the invocation is not a run attempt of wardedauth/warded",
+      ],
     ];
     const routes: Record<string, unknown> = {};
     for (const [v, change] of cases) {
@@ -1027,13 +1034,18 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
     expect(await main({ env: {}, fetch: finding.fetch, write: (t) => out.push(t), pinsPath })).toBe(1);
     expect(out.join("")).toContain("| removed | 8.9.9 | not proven | removed and not pinned |");
 
-    // T10 AC-9: the command line takes no option, so nothing changes the source URL
-    const cli = spawnSync(process.execPath, [modulePath, "--repository", "file:///elsewhere"], {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH },
-    });
-    expect(cli.status).toBe(2);
-    expect(cli.stdout).toContain("usage: node scripts/check-published-versions.mjs");
+    // T10 AC-9: the command line takes no option, so nothing changes the source URL; started through a
+    // symbolic link, it still runs and does not end with success unseen
+    const link = join(mkdtempSync(join(work, "link-")), "check.mjs");
+    symlinkSync(modulePath, link);
+    for (const script of [modulePath, link]) {
+      const cli = spawnSync(process.execPath, [script, "--repository", "file:///elsewhere"], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH },
+      });
+      expect(cli.status).toBe(2);
+      expect(cli.stdout).toContain("usage: node scripts/check-published-versions.mjs");
+    }
 
     // T10 AC-9: every request refuses redirects; a token goes only to https://api.github.com, never one the caller set
     const seen: [string, string | null, RequestRedirect | undefined][] = [];
@@ -1111,12 +1123,15 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       null,
       IDS.id,
       { id: IDS.id },
+      { ownerId: IDS.ownerId },
       { ...IDS, name: "warded" },
       { ...IDS, id: Number(IDS.id) },
       { ...IDS, ownerId: Number(IDS.ownerId) },
       { ...IDS, id: "" },
       { ...IDS, ownerId: "36309158x" },
       { ...IDS, id: " 1477884351" },
+      // A leading zero could never equal GitHub's decimal number.
+      { ...IDS, id: `0${IDS.id}` },
     ];
     for (const repository of entries) {
       const pins = repository === undefined ? { unproven: [], removed: [] } : { ...noPins, repository };
