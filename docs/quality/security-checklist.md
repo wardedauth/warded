@@ -314,6 +314,12 @@ return { success: true }                   // after a delete that may have been 
   GitHub (release event, head commit equal to the signed commit, tag object unchanged, the
   staging attempt concluded `success`, its deployment approved in `npm-publish` by the other
   maintainer), not by its summary or tag name alone?
+- Can a release whose starter goes silent be ended by another maintainer after a set time and a
+  notice, so it does not block every later release? Does ending it also reject its waiting
+  deployment in `npm-publish` or cancel its run, is a stage from that run staged after the end an
+  incident, and is rejecting its stage exempt from the incident rule only when the stage matches
+  its release's run, no check that was done failed, and the audit log shows no unagreed change?
+  Does the monthly look reject every stage that does not match the run of a release in progress?
 
 **Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
 `scripts/published-versions.json`)

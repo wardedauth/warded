@@ -8,10 +8,12 @@ Spec: [`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md)
 |---|---|---|---|---|---|
 | S1 — Stage instead of publish, runbook, threat model | AC-1, AC-2, AC-3, AC-4, AC-5 | `.github/workflows/release.yml`, `scripts/test/release-workflow.test.ts`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0013-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 250 | none |
 | S2 — Version 0.0.3 for the staged test release | AC-8, AC-9 | `packages/warded/package.json`, `packages/warded/src/index.ts`, `packages/warded/test/index.test.ts`, `scripts/test/release-version.test.ts` | standard | 10 | S1 merged |
+| S3 — Let other maintainers end an abandoned release | AC-10 | `GOVERNANCE.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0014-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 40 | S1 merged |
 
 AC-6 (the trusted publisher setting) is a maintainer's step after S1's merge and must be
-done before AC-7 starts. AC-7 (the release `0.0.3`) follows S2's merge and AC-6; its observations are added to the spec in a later
-pull request, or lead to a revision of this plan.
+done before AC-7 starts. AC-7 (the release `0.0.3`) follows the merges of S2 and S3 and
+AC-6; its observations are added to the spec in a later pull request, or lead to a
+revision of this plan. AC-5 and AC-10 can be checked together after S3's merge.
 
 ## Notes per slice
 
@@ -36,30 +38,48 @@ Documents, and residual risk; the release header comment in `release.yml` names 
 from S2's tree before AC-6 is done, so the first release stages under the restricted
 publisher.
 
+**S3.** Carries revision 1 of the spec, this plan, and ADR 0014 into `main`. Changing
+`GOVERNANCE.md` is a significant change and needs the approval of all maintainers in this
+pull request (ADR 0010, "Changes to this document"); ADR 0013 stays as it is, because an
+accepted ADR is never rewritten, and ADR 0014 extends it. In `GOVERNANCE.md` (Releases),
+"Start one release at a time", "Rejecting on npm", and the monthly look change as the
+spec's section "Ending an abandoned release" requires; checklist section 13 gets the
+question for it. The threat model names no rule for abandoned releases and stays as it is.
+Runbook text only: AC-10 is manual, and no test changes.
+
 ## Adapter
 
 `release.yml` is already in `paths.deep`. Its invariant test, the only automated guard for
 AC-1 to AC-4, was not; Simon added `scripts/test/release-*.test.ts` to `paths.deep` on
 2026-12-02, before S1 (it covers `release-workflow.test.ts` and `release-version.test.ts`).
-S2 is a version bump and needs no glob.
+S2 is a version bump and needs no glob. S3 changes only documents; it runs deep because
+it changes the release runbook at the trust boundary, and needs no new glob.
 
 ## Budget
 
 Budgets count production lines: `release.yml`, `GOVERNANCE.md`, and the threat model. The
-spec, this plan, ADR 0013, the checklist, and the tests do not count.
+spec, this plan, ADRs 0013 and 0014, the checklist, and the tests do not count.
 
 ## Order and parallelism
 
 S2 builds on S1, so they run one after the other; the setting change (AC-6) sits between
-S1's merge and the release (AC-7). S1 touches the
-release trust boundary and runs deep with the security reviewer.
+S1's merge and the release (AC-7). S3 depends only on S1 and must be merged before AC-7
+starts, so the first release through staging runs under the revised runbook. S1 and S3
+touch the release trust boundary and run deep with the security reviewer.
 
 ## Revisions
 
-None. Spec review rounds 1 and 2 changed spec and plan before H1 (budget of S1 150 to
-250; S2 depends on S1 only; the `paths.deep` glob for the invariant test).
+Spec review rounds 1 and 2 changed spec and plan before H1 (budget of S1 150 to 250; S2
+depends on S1 only; the `paths.deep` glob for the invariant test).
+
+- Revision 1 (2026-12-02, with revision 1 of the spec): new slice S3 (AC-10) for
+  [issue #23](https://github.com/wardedauth/warded/issues/23): the other maintainers can
+  end an abandoned release without its starter, ending a release also stops its waiting
+  run, and the exemption from the incident rule needs every check to have passed. AC-7
+  now also waits for S3. S1 and S2 are merged and unchanged.
 
 ## Decisions before delivery
 
 None open. Decisions 1–5 of the spec are Simon's (2026-12-02, relayed) and recorded in ADR
-0013, which lands with S1.
+0013, which landed with S1. Decisions 6–10 are Simon's (2026-12-02, relayed) and recorded
+in ADR 0014, which lands with S3.
