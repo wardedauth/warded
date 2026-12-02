@@ -59,9 +59,9 @@ that no single person or company can stall or capture it.
 - **Starting a release.** A maintainer whose key is in
   [`.github/allowed_signers`](.github/allowed_signers) signs an annotated tag `vX.Y.Z`
   on a `main` commit whose `packages/warded/package.json` has version `X.Y.Z`
-  (`git tag -s`), notes the tag object (`git rev-parse vX.Y.Z`), pushes the tag, and
-  publishes a GitHub release for it. Publishing the release starts the workflow; a tag
-  alone starts nothing.
+  (`git tag -s`), notes the tag object (`git rev-parse vX.Y.Z`) and shares it with the other
+  maintainers, pushes the tag, and publishes a GitHub release for it. Publishing the
+  release starts the workflow; a tag alone starts nothing.
 - **Start one release at a time.** GitHub keeps only one waiting run, and a further
   release cancels the queued one. A release is in progress from its GitHub release until
   its staged version is approved on npm and a run of the published-versions workflow
@@ -102,7 +102,8 @@ that no single person or company can stall or capture it.
   - the release run is identified on GitHub, not by its summary: it is a run of
     `.github/workflows/release.yml` started by the `release` event of the GitHub release
     the starter published; its head commit is the commit the starter signed; the tag
-    `vX.Y.Z` on GitHub still points to the tag object the starter noted before the push;
+    `vX.Y.Z` on GitHub still points to the tag object the starter noted and shared before
+    the push;
     the attempt whose summary holds the shasum is the one that staged the version and
     concluded `success`; and the deployment of that attempt was approved in `npm-publish`
     by the other maintainer. A run or attempt under the same tag name alone does not
@@ -115,26 +116,28 @@ that no single person or company can stall or capture it.
   The starter approves one version at a time, never several at once.
 - **Rejecting on npm.** A rejection removes a stage for good, so before every rejection
   the maintainer who rejects records the stage's ID, who staged it, its version,
-  dist-tag, shasum, and provenance, keeps its tarball (`npm stage download`), and tells
-  the other maintainers. A stage matches a release run only if the trusted publisher
-  staged it from an attempt of that release's run, identified on GitHub as under
-  "Approving on npm" (its release event, signed head commit, unchanged tag object, and
-  the approval of the attempt in `npm-publish` by the other maintainer; the attempt need
-  not have concluded `success`), its shasum equals that attempt's summary, its
-  provenance names that run, its attempt, `.github/workflows/release.yml`, and the
-  signed commit, and, where npm shows the stage ID and the attempt's log has it, the two
-  are equal. A stage whose provenance is missing or cannot be read matches no run. If
+  dist-tag, shasum, and provenance, keeps its tarball (`npm stage download`), checks the
+  organization audit log, and tells the other maintainers. A stage matches a release run
+  only if the trusted publisher staged it from an attempt of that release's run,
+  identified on GitHub as under "Approving on npm" (its release event, signed head
+  commit, unchanged tag object, and the approval of the attempt in `npm-publish` by the
+  other maintainer; the attempt need not have concluded `success`), its shasum equals
+  that attempt's summary, the Sigstore signing certificate of its provenance, as npm
+  shows it, names that run, its attempt, `.github/workflows/release.yml`, and the signed
+  commit (the job writes the rest of the provenance itself, so that does not count),
+  and, where npm shows the stage ID and the attempt's log has it, the two are equal. A
+  stage whose signing certificate is missing or cannot be read matches no run. If
   anything does not match, the starter first rejects every staged version that matches
   no release run. The release's own staged version is approved only after that, and only
   if it passes every check above; otherwise it is rejected too. Every rejected stage is
-  a security incident ([SECURITY.md](SECURITY.md)), and the organization audit log is
-  checked, except a stage that matches its release's run and is rejected because its
-  attempt failed after npm accepted it (a network error on the response, a cancelled
-  job), because of a wrong dist-tag, or because its release was abandoned. A rejection
-  ends the release, and a rejected version number is never staged again: the next
-  release uses the next patch version (version bump, signed tag, GitHub release). A
-  re-run of a run that already staged its version fails at staging; the starter approves
-  only the stage whose shasum matches the summary of the attempt that staged it.
+  a security incident ([SECURITY.md](SECURITY.md)), except a stage that matches its
+  release's run and is rejected because its attempt failed after npm accepted it (a
+  network error on the response, a cancelled job), because of a wrong dist-tag, or
+  because its release was abandoned. A rejection ends the release, and a rejected
+  version number is never staged again: the next release uses the next patch version
+  (version bump, signed tag, GitHub release). A re-run of a run that already staged its
+  version fails at staging; the starter approves only the stage whose shasum matches the
+  summary of the attempt that staged it.
 - **Checking published versions.** The workflow
   [`.github/workflows/published-versions.yml`](.github/workflows/published-versions.yml)
   checks every version of `@warded/core` on npm daily, after every run of the release
