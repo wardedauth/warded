@@ -47,8 +47,9 @@ incident?
 - **What ending stops.** The staged version only (today); or also the waiting deployment in
   `npm-publish` or the run, recorded, with every later stage from that run an incident.
 - **Incident exemption.** Keep it for every abandoned release; keep it only when the stage
-  matches its release's run, no check that was done failed, and the audit log shows no
-  unagreed change; or drop it, so every abandoned release becomes an incident.
+  matches its release's run, no check failed (a check that cannot be done counts as
+  failed), and the audit log shows no unagreed change; or drop it, so every abandoned
+  release becomes an incident.
 - **Monthly look.** Reject stages that "belong to" no release in progress (undefined); or
   reject every stage that does not match the run of a release in progress, as the runbook
   defines a match under "Rejecting on npm".
@@ -64,15 +65,16 @@ npm, no earlier than 3 days after a notice to the starter and all maintainers, w
 starter's approval or own abandonment ends; the monthly look sends that notice. Ending a
 release rejects its waiting deployment or cancels its run and rejects its stage as under
 "Rejecting on npm", and the message that ends it gives the reason. The rejection is not an
-incident only if the stage matches its release's run, no check that was done failed, and the
-audit log shows no unagreed change; every stage from the run of a release staged after that
-run was cancelled and completed is an incident. The monthly look rejects every stage that
-does not match the run of a release in progress.
+incident only if the stage matches its release's run, no check failed (a check that cannot
+be done counts as failed), and the audit log shows no unagreed change; every stage from the
+run of a release staged after that run was cancelled and completed is an incident. The
+monthly look rejects every stage that does not match the run of a release in progress.
 
 ## Decision
 
 Proposed by Simon Kraus on 2026-12-02: the recommendation above, in full ("Ja, alle A",
-relayed).
+relayed). Amended by Simon Kraus the same day ("Ja, (a)", relayed): a check that cannot be
+done counts as failed, so the incident exemption fails closed.
 
 Accepted with the approval of all maintainers in the pull request that adds this ADR,
 without a comment period, because the project is before its first beta

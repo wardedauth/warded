@@ -172,12 +172,14 @@ access blocks every later release, and the monthly look never rejects its stage.
   not a security incident only if the stage matches the run of its release (as under
   "Rejecting on npm"); no check under "Before approving" or "Approving on npm" failed, in
   the results of the maintainer who ends the release or as any other maintainer reported
-  it, other than the two that keep their own exemption under "Rejecting on npm" (an attempt
+  it (a check that cannot be done, for missing input or access, counts as failed), other
+  than the two that keep their own exemption under "Rejecting on npm" (an attempt
   that failed after npm accepted the stage, a wrong dist-tag); and, since the release's
   GitHub release, the organization audit log shows no change to the required settings, and
   the history on `main` no change to `.github/allowed_signers`, `release.yml`, or the
-  release scripts, that all maintainers did not agree to (as under "Before approving"). Otherwise it is an incident (`SECURITY.md`), and so is every stage from the run
-  of a release ended as abandoned that is staged after the cutoff.
+  release scripts, that all maintainers did not agree to (as under "Before approving").
+  Otherwise it is an incident (`SECURITY.md`), and so is every stage from the run of a
+  release ended as abandoned that is staged after the cutoff.
 
 ### Published-versions check
 
@@ -312,7 +314,8 @@ Revision 1 (Simon, 2026-12-02, relayed: "Ja, alle A"):
    recorded; a stage from the run of a release ended as abandoned that is staged after the
    run was cancelled and completed is an incident.
 9. Rejecting the stage of an abandoned release is no incident only if the stage matches its
-   release's run, no check that was done failed, and the audit log shows no unagreed change.
+   release's run, no check failed (a check that cannot be done counts as failed), and the
+   audit log shows no unagreed change.
 10. The monthly look rejects every stage that does not match the run of a release in
     progress, as under "Rejecting on npm".
 
@@ -399,3 +402,6 @@ any workflow; packages other than `@warded/core`; prerelease tags.
   and "Approved during the notice"; changed: the end of a release in progress, the monthly
   look, the edge cases "Never approved" and "Rejected stage in the registry", and
   Documents. AC-7 waits for the merge of AC-10's change.
+  Amended the same day (Simon Kraus, relayed: "Ja, (a)"): decision 9 and the Incidents
+  bullet fail closed; a check that cannot be done counts as failed, where decision 9 said
+  "no check that was done failed".
