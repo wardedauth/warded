@@ -61,13 +61,16 @@ describe("README head", () => {
   // T11 AC-1: both READMEs open with the same head, with absolute URLs only
   it("opens both READMEs with the same head", () => {
     for (const readme of READMES) {
-      expect(read(readme).startsWith(HEAD), readme).toBe(true);
+      expect(read(readme).slice(0, HEAD.length)).toBe(HEAD);
     }
-    const urls = [...HEAD.matchAll(/(?:src|srcset|href)="([^"]*)"/g)].map((m) => m[1]);
+    const urls = [...HEAD.matchAll(/(?:src|srcset|href)="([^"]*)"/g)].map((m) => m[1] ?? "");
     expect(urls).toHaveLength(8);
     for (const url of urls) expect(url).toMatch(/^https:\/\//);
     for (const url of urls.filter((u) => u.startsWith(RAW))) {
-      expect(existsSync(join(root, url.slice(RAW.length))), url).toBe(true);
+      expect({ url, exists: existsSync(join(root, url.slice(RAW.length))) }).toEqual({
+        url,
+        exists: true,
+      });
     }
   });
 
@@ -75,10 +78,13 @@ describe("README head", () => {
   it("ships the lockup files unchanged", () => {
     for (const [path, { sha256, fill }] of Object.entries(ASSETS)) {
       const svg = readFileSync(join(root, path));
-      expect(createHash("sha256").update(svg).digest("hex"), path).toBe(sha256);
       const text = svg.toString("utf8");
-      expect([...text.matchAll(/fill="([^"]*)"/g)].map((m) => m[1]), path).toEqual([fill]);
-      expect(text, path).not.toMatch(/<script|<style|<image|<foreignObject|href|url\(|\son\w+=/i);
+      expect({
+        path,
+        sha256: createHash("sha256").update(svg).digest("hex"),
+        fills: [...text.matchAll(/fill="([^"]*)"/g)].map((m) => m[1]),
+        active: /<script|<style|<image|<foreignObject|href|url\(|\son\w+=/i.test(text),
+      }).toEqual({ path, sha256, fills: [fill], active: false });
     }
   });
 
@@ -86,7 +92,7 @@ describe("README head", () => {
   it("keeps the warning box right after the head", () => {
     for (const readme of READMES) {
       const rest = read(readme).slice(HEAD.length);
-      expect(rest.startsWith(WARNINGS[readme]), readme).toBe(true);
+      expect(rest.slice(0, WARNINGS[readme].length)).toBe(WARNINGS[readme]);
     }
   });
 
@@ -106,8 +112,9 @@ describe("README head", () => {
       encoding: "utf8",
       env: { ...process.env, npm_config_cache: join(tmpdir(), "warded-npm-cache") },
     });
-    const files = (JSON.parse(out) as { files: { path: string }[] }[])[0].files.map((f) => f.path);
+    const packs = JSON.parse(out) as { files: { path: string }[] }[];
+    const files = (packs[0]?.files ?? []).map((f) => f.path);
     expect(files).toContain("README.md");
-    expect(read("packages/warded/README.md").startsWith(HEAD)).toBe(true);
+    expect(read("packages/warded/README.md").slice(0, HEAD.length)).toBe(HEAD);
   });
 });
