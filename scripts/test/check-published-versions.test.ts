@@ -742,7 +742,9 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       ["4.0.9", { attempt: { conclusion: null } }, "not proven", run3("the run attempt concluded null")],
       ["4.1.0", { attempt: pending }, "pending", run3("the run attempt is in_progress, published less than an hour ago")],
       ["4.1.1", { attempt: pending }, "not proven", run3("the run attempt is in_progress an hour after the publish")],
-      ["4.1.4", { attempt: pending }, "not proven", run3("the publish time is later than now")],
+      // T10 AC-4: up to five minutes of clock skew between the registry and the runner still count as pending
+      ["4.1.5", { attempt: pending }, "pending", run3("the run attempt is in_progress, published less than an hour ago")],
+      ["4.1.4", { attempt: pending }, "not proven", run3("the publish time is more than five minutes later than now")],
       [
         "4.1.2",
         { attempt: pending, reviews: [] },
@@ -765,7 +767,11 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       Object.assign(routes, r);
     }
     const versions = Object.fromEntries(cases.map(([v]) => [v, {}]));
-    routes[REGISTRY] = registry(versions, { "4.1.1": "2026-01-01T11:59:59.000Z", "4.1.4": "2026-01-01T13:00:00.000Z" }, { next: "4.1.0" });
+    routes[REGISTRY] = registry(versions, {
+      "4.1.1": "2026-01-01T11:59:59.000Z",
+      "4.1.4": "2026-01-01T13:05:00.000Z",
+      "4.1.5": "2026-01-01T13:04:59.000Z",
+    }, { next: "4.1.0" });
     const now = Date.parse("2026-01-01T12:59:59.000Z");
     const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins, now });
     expect(ok).toBe(false);
