@@ -12,8 +12,11 @@
 #   has an OIDC token.
 # - "publish" waits in the environment npm-publish for a second maintainer,
 #   checks the tag again after the approval, installs nothing, runs only
-#   GitHub-owned actions, checks the tarball against the tag of the event, and
-#   publishes it through npm trusted publishing (no npm token).
+#   GitHub-owned actions, checks the tarball against the tag of the event,
+#   writes its version, dist-tag, and SHA-1 shasum to the run's summary, and
+#   stages it on npm through trusted publishing (no npm token). It never
+#   publishes: the version goes live only when the maintainer who started the
+#   release approves it on npm with two-factor authentication.
 #
 # The tag name comes from whoever published the release. It reaches steps only
 # through the environment variable TAG, always quoted; no expression appears
@@ -199,19 +202,37 @@ jobs:
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: scripts/verify-release-tarball.sh "$RUNNER_TEMP/dist" "$TAG" "warded-core-${TAG#v}.tgz" "$SHA256"
 
-      - name: Check the npm version (trusted publishing needs 11.5.1 or newer)
+      - name: Check the npm version (staging needs 11.15.0 or newer)
         run: |
-          need=11.5.1
+          need=11.15.0
           have="$(npm --version)"
           if [ "$(printf '%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
-            echo "npm $have is too old for trusted publishing (needs $need)" >&2
+            echo "npm $have is too old for staged publishing (needs $need)" >&2
             exit 1
           fi
 
-      # Run from the artifact directory, outside the repository, so no
-      # repository .npmrc applies. npm adds provenance.
-      - name: Publish to npm
+      # For the maintainer who approves on npm: what the staged version must
+      # show. It comes from the checked tarball and the tag, never from npm.
+      - name: Write the summary for the approval on npm
         working-directory: ${{ runner.temp }}/dist
         run: |
-          npm publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \
+          tarball="warded-core-${TAG#v}.tgz"
+          shasum="$(sha1sum "$tarball" | cut -d' ' -f1)"
+          {
+            echo "## Staged version"
+            echo
+            echo "Approve only the staged version that shows exactly these values, after the checks in GOVERNANCE.md (Releases). The stage ID is in the log of the staging step."
+            echo
+            printf -- '- version: %s\n' "${TAG#v}"
+            echo "- dist-tag: latest"
+            printf -- '- shasum (SHA-1 of the tarball): %s\n' "$shasum"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      # Run from the artifact directory, outside the repository, so no
+      # repository .npmrc applies. npm adds provenance. The trusted publisher
+      # allows staging only: the version goes live only with an approval on npm.
+      - name: Stage on npm
+        working-directory: ${{ runner.temp }}/dist
+        run: |
+          npm stage publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \
             --provenance --ignore-scripts --registry https://registry.npmjs.org/

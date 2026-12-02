@@ -45,7 +45,9 @@ provider responses (including ID tokens), database rows read back, plugin return
 ### Build and release
 
 The release path is a trust boundary of its own: release tags, the CI runner, the npm
-publishing credential, and the approval of a second maintainer. The runbook is in
+publishing credential, the approval of a second maintainer in the environment
+`npm-publish`, and the approval of the staged version on npm by the maintainer who
+started the release. The runbook is in
 `GOVERNANCE.md` (Releases); the workflow is
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml).
 
@@ -63,8 +65,16 @@ Maintainer ──signed tag vX.Y.Z on main, GitHub release──▶  GitHub (tag
                                    ▼
                      job "publish" (environment npm-publish, waits for a second
                      maintainer; installs nothing; GitHub-owned actions only)
-                     tag check again, tarball check against the tag ──▶ OIDC token
-                     ──▶ npm trusted publishing (provenance) ──▶ npm registry
+                     tag check again, tarball check against the tag, summary
+                     (version, dist-tag, SHA-1 of the tarball) ──▶ OIDC token
+                     ──▶ npm trusted publishing, staging only (provenance)
+                                   │
+                                   ▼
+                     staged version on npm (not installable)
+                                   │
+                                   ▼
+Maintainer who started the release ──approval on npm, two-factor authentication──▶
+                     version live on the npm registry
 ```
 
 **Trusted:** `.github/allowed_signers` on `main`, the root of trust, changed only through
@@ -83,10 +93,14 @@ lockfile, so a compromised development tool there could change them unnoticed.
 
 `release.yml` runs from the tagged commit, so its own checks cannot stop a changed copy
 on a tag outside `main`. The settings below carry that part: only the environment
-`npm-publish` can publish, and its approver checks that the tag is on `main`.
+`npm-publish` can reach npm, and its approver checks that the tag is on `main`. While
+the trusted publisher allows staging only (below), it can only stage, and a staged
+version goes live only when the maintainer who started the release approves it on npm
+after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases).
 
-Settings the release depends on, checked by a maintainer after every change to them and
-by the approver of every release:
+Settings the release depends on, checked by a maintainer after every change to them, by
+the approver of every release in `npm-publish` (the GitHub settings), and by the
+maintainer who approves on npm (the trusted publisher):
 
 - tag ruleset: only repository admins create, move, or delete `v*` tags;
 - branch ruleset on `main`: changes only through pull requests with green checks, an
@@ -97,16 +111,31 @@ by the approver of every release:
   can deploy to it;
 - npm: the trusted publisher of `@warded/core` is `wardedauth/warded`, workflow
   `release.yml`, environment `npm-publish`, set only after the environment is
-  protected; no other trusted publisher exists for any `@warded` package.
+  protected; no other trusted publisher exists for any `@warded` package. Its only
+  allowed action is required to be staging (publish and dist-tag off), so that npm
+  refuses a direct publish through it. That holds only once a maintainer has set it,
+  right after the workflow that stages is merged and before the next release; the date
+  and what the settings page shows are then added to the staged publishing spec
+  ([`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md), AC-6).
+  The maintainer who approves on npm and the monthly look (`GOVERNANCE.md`, Releases)
+  check it. Nothing in the repository can read it: while publish is allowed, a changed
+  workflow can publish directly.
 
-Remaining risk: a repository admin can change these settings, and one compromised admin
-account is enough to publish without a signing key and without a second maintainer: it
-pushes a `v*` tag on a commit outside `main` whose `release.yml` skips the checks,
-removes the protection of `npm-publish`, and publishes a release. The trusted publisher
-still matches, because npm checks only the repository, the workflow file name, and the
-environment name. No approver sees that run, so nothing stops it; it is found
-afterwards: each settings change is in the organization's audit log, and the scheduled
-check of published versions below fails on such a version.
+Remaining risk: a repository admin can change the GitHub settings, and one compromised
+admin account can still run a changed workflow and stage a version without a signing key
+and without a second maintainer: it pushes a `v*` tag on a commit outside `main` whose
+`release.yml` skips the checks, removes the protection of `npm-publish`, and publishes a
+release. The trusted publisher still matches, because npm checks only the repository,
+the workflow file name, and the environment name. While the trusted publisher allows
+staging only (the setting above), it cannot make that version live.
+Publishing needs a maintainer's npm account and its second factor, either to approve a
+staged version or to publish directly (the package refuses tokens, not interactive
+logins with two-factor authentication), or to change the trusted publisher back. npm
+does not enforce who approves: a maintainer who approves a staged version without the
+checks in `GOVERNANCE.md` (Releases) lets an attacker's version through. Each settings
+change on GitHub is in the organization's audit log, and the scheduled check of
+published versions below still fails on a version without a release run or without an
+approval in `npm-publish`.
 
 **Published-versions check.** The workflow
 [`.github/workflows/published-versions.yml`](../../.github/workflows/published-versions.yml)
@@ -149,7 +178,8 @@ job summary, and the script sends the token only to `api.github.com`. Its limits
   remains the check for a deleted repository.
 
 Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` reads
-`release.yml` and covers 2 and 3; the first release shows the whole path):
+`release.yml` and covers 2, 3, and the order of the checks before staging in 4; the
+first release shows the whole path):
 
 1. Only a published release starts the workflow. Every job, and the publish job again
    after the approval, accepts only an annotated `vX.Y.Z` tag on `main`, SSH-signed by a
@@ -157,8 +187,11 @@ Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` 
    package version equals the tag (`verify-release-tag.test.ts`).
 2. Nothing is installed or built before the tag check passes.
 3. Only the publish job has an OIDC token. It installs nothing and runs only GitHub-owned
-   actions pinned to a commit SHA; no job holds an npm token or another secret.
-4. The publish job publishes only a tarball that holds `@warded/core` at the version of
+   actions pinned to a commit SHA; no job holds an npm token or another secret. It
+   stages with `npm stage publish` and never runs `npm publish` or `npm dist-tag`, and it
+   writes to its summary for the npm approver only the version, the dist-tag, and the
+   SHA-1 shasum it computes from the checked tarball, nothing from npm's output.
+4. The publish job stages only a tarball that holds `@warded/core` at the version of
    the tag, in the plain archive form `npm pack` writes, with the handed-over hash
    (`verify-release-tarball.test.ts`).
 5. The approver sees every change to the release files in the full history of `main`
@@ -186,7 +219,8 @@ and to the list of maintainers:
   publish uses an interactive login with two-factor authentication that is logged out
   right after; npm shows a member's tokens only to that member, so each maintainer
   checks their own with `npm token list` after every login and when the list of
-  maintainers changes;
+  maintainers changes; an approval of a staged version with `npm stage approve` uses
+  such a login too;
 - every `@warded/*` package has publishing access "Require two-factor authentication and
   disallow tokens", set right after its first publish, so a leaked token cannot publish
   to an existing package;

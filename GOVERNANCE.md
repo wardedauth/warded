@@ -46,9 +46,11 @@ that no single person or company can stall or capture it.
 
 ## Releases
 
-- Releases are published only by the release workflow
+- Releases are staged on npm only by the release workflow
   [`.github/workflows/release.yml`](.github/workflows/release.yml) through npm trusted
-  publishing, never from a laptop and never with an npm token. The one exception
+  publishing, never from a laptop and never with an npm token, and a staged version goes
+  live only when a maintainer approves it on npm with two-factor authentication
+  ([ADR 0013](docs/DECISIONS/0013-stage-releases-for-approval-on-npm.md)). The one exception
   reserved the name: a maintainer published `@warded/core` (`packages/warded`) at
   version `0.0.1` once by hand, built from a fresh clone of a `main` commit whose CI
   passed, with two-factor authentication. That package exports only `VERSION` and
@@ -57,18 +59,30 @@ that no single person or company can stall or capture it.
 - **Starting a release.** A maintainer whose key is in
   [`.github/allowed_signers`](.github/allowed_signers) signs an annotated tag `vX.Y.Z`
   on a `main` commit whose `packages/warded/package.json` has version `X.Y.Z`
-  (`git tag -s`), pushes it, and publishes a GitHub release for it. Publishing the
-  release starts the workflow; a tag alone starts nothing. Start one release at a time:
-  GitHub keeps only one waiting run, and a further release cancels the queued one.
+  (`git tag -s`), notes the tag object (`git rev-parse vX.Y.Z`) and shares it with the other
+  maintainers, pushes the tag, and publishes a GitHub release for it. Publishing the
+  release starts the workflow; a tag alone starts nothing.
+- **Start one release at a time.** GitHub keeps only one waiting run, and a further
+  release cancels the queued one. A release is in progress from its GitHub release until
+  its staged version is approved on npm and a run of the published-versions workflow
+  lists it as `proven`, or until its staged version is rejected, or its run fails without
+  staging a version. A starter who abandons a release tells the other maintainers and
+  rejects its staged version, if any, as under "Rejecting on npm". The release run ends
+  before the approval on npm, so the end of the run does not end the release. The next
+  release starts only after that.
 - **Checks.** Every job verifies the tag against `.github/allowed_signers` as it is on
   `main` before it installs anything, and the publish job verifies it again after the
   approval. The check and build jobs run without the publishing credential; the publish
   job installs nothing and accepts only a tarball that holds `@warded/core` at the
   version of the tag.
-- **Two-person rule:** publishing waits in the protected environment `npm-publish` until
-  a maintainer other than the one who started the run approves. GitHub blocks only the
-  person who started the current run attempt, so the approver is also never the person
-  who signed the tag or published the release, also after a re-run.
+- **Two-person rule:** every release needs two maintainers, each with their own
+  approval. Staging waits in the protected environment `npm-publish` until a maintainer
+  other than the one who started the run approves. GitHub blocks only the person who
+  started the current run attempt, so the approver is also never the person who signed
+  the tag or published the release, also after a re-run. The staged version then goes
+  live only when the maintainer who started the release (signed the tag and published
+  the GitHub release) approves it on npm. npm does not enforce who approves; this
+  runbook does.
 - **Before approving**, the approver checks on GitHub, not only on the run's summary
   page: the tag is on `main` and the run's commit is the tagged commit; the tag check
   passed; every change to `.github/allowed_signers`, `release.yml`, and the release
@@ -77,6 +91,57 @@ that no single person or company can stall or capture it.
   are unchanged (organization audit log). The listing runs from the tagged commit, so
   the history on GitHub is the reference. If anything does not match, the approver
   rejects the deployment and tells the other maintainers.
+- **Approving on npm.** The maintainer who started the release approves on npmjs.com
+  (the package's staged versions). An approval with `npm stage approve` needs an
+  interactive `npm login`, which is logged out right after and followed by `npm token
+  list`, as for any manual login. While logged in, the starter checks that the trusted
+  publisher of `@warded/core` still allows staging only. Before approving, the starter
+  checks:
+  - exactly one staged version of `@warded/core` exists, and it is the version of the
+    tag;
+  - its dist-tag is `latest`, and it was staged by the trusted publisher, not by a
+    person;
+  - the release run is identified on GitHub, not by its summary: it is a run of
+    `.github/workflows/release.yml` started by the `release` event of the GitHub release
+    the starter published; its head commit is the commit the starter signed; the tag
+    `vX.Y.Z` on GitHub still points to the tag object the starter noted and shared before
+    the push;
+    the attempt whose summary holds the shasum is the one that staged the version and
+    concluded `success`; and the deployment of that attempt was approved in `npm-publish`
+    by the other maintainer. A run or attempt under the same tag name alone does not
+    count;
+  - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary,
+    and where npm shows the stage ID, it equals the one in the log of that attempt's
+    staging step;
+  - the Sigstore signing certificate of its provenance, as npm shows it, names that
+    attempt, `.github/workflows/release.yml`, and the signed commit;
+  - the checks under "Before approving" were done by the approver in `npm-publish`.
+
+  The starter approves one version at a time, never several at once.
+- **Rejecting on npm.** A rejection removes a stage for good, so before every rejection
+  the maintainer who rejects records the stage's ID, who staged it, its version,
+  dist-tag, shasum, and provenance, keeps its tarball (`npm stage download`), checks the
+  organization audit log, and tells the other maintainers. A stage matches a release run
+  only if the trusted publisher staged it from an attempt of that release's run,
+  identified on GitHub as under "Approving on npm" (its release event, signed head
+  commit, unchanged tag object, and the approval of the attempt in `npm-publish` by the
+  other maintainer; the attempt need not have concluded `success`), its shasum equals
+  that attempt's summary, the Sigstore signing certificate of its provenance, as npm
+  shows it, names that run, its attempt, `.github/workflows/release.yml`, and the signed
+  commit (the job writes the rest of the provenance itself, so that does not count),
+  and, where npm shows the stage ID and the attempt's log has it, the two are equal. A
+  stage whose signing certificate is missing or cannot be read matches no run. If
+  anything does not match, the starter first rejects every staged version that matches
+  no release run. The release's own staged version is approved only after that, and only
+  if it passes every check above; otherwise it is rejected too. Every rejected stage is
+  a security incident ([SECURITY.md](SECURITY.md)), except a stage that matches its
+  release's run and is rejected because its attempt failed after npm accepted it (a
+  network error on the response, a cancelled job), because of a wrong dist-tag, or
+  because its release was abandoned. A rejection ends the release, and a rejected
+  version number is never staged again: the next release uses the next patch version
+  (version bump, signed tag, GitHub release). A re-run of a run that already staged its
+  version fails at staging; the starter approves only the stage whose shasum matches the
+  summary of the attempt that staged it.
 - **Checking published versions.** The workflow
   [`.github/workflows/published-versions.yml`](.github/workflows/published-versions.yml)
   checks every version of `@warded/core` on npm daily, after every run of the release
@@ -87,17 +152,26 @@ that no single person or company can stall or capture it.
   `pinned`; a version released less than an hour ago whose run is still going is
   `pending` (a publish time up to five minutes ahead of the runner's clock counts as
   now). Any other result fails the run.
-  - After every release, the approver confirms that a run of the workflow on `main`
-    after the release (scheduled, after the release run, or started on `main`) lists the
-    new version as `proven` in its job summary, and starts the workflow on `main` again if
-    none does yet.
+  - After the approval on npm, the maintainer who started the release confirms that a
+    run of the workflow on `main` after the approval (scheduled, or started on `main`)
+    lists the new version as `proven` in its job summary, and starts the workflow on
+    `main` if none does yet. Before the approval the version does not exist on npm.
   - Once a month, a maintainer confirms that the workflow is enabled (GitHub disables
     scheduled workflows after 60 days without activity) and that in its last scheduled run
     the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one
-    user of a failed run, and that user can be the account under attack.
+    user of a failed run, and that user can be the account under attack. At the same
+    time, the maintainer checks on npm that the trusted publisher of `@warded/core` still
+    allows staging only, and looks at its staged versions: every stage that belongs to
+    no release in progress is rejected as under "Rejecting on npm", and is a security
+    incident unless it matches the run of an abandoned release. The published-versions
+    check cannot see staged versions.
   - Every `not proven` result is a security incident ([SECURITY.md](SECURITY.md)), and so
     is every `could not check`, except one from a source error followed by a passing run.
-    `pending` within the hour is not.
+    `pending` within the hour is not. Nor is an unknown removed version that is a stage
+    the maintainers rejected themselves without an incident under "Rejecting on npm" (a
+    failed attempt, a wrong dist-tag, an abandoned release, each matching its release's
+    run) and whose rejection they told each other at the time; the pull request that
+    pins it names that rejection. A finding for any other rejected stage is an incident.
   - The pins in [`scripts/published-versions.json`](scripts/published-versions.json) (the
     versions the release path cannot prove, the versions removed from the registry, and
     the IDs GitHub assigned to this repository and its owner) change only through a pull
@@ -121,13 +195,15 @@ that no single person or company can stall or capture it.
   only once every dist-tag points to a version signed by a remaining key (otherwise a new
   release comes first), and the pull request that retires it pins the versions it signed
   as unproven, with the reason.
-- **Withdrawing a release.** Deleting the tag or the GitHub release does not remove a
-  version from npm; `npm deprecate` and a new patch release are the way out.
+- **Withdrawing a release.** A staged version that is not approved yet is rejected on
+  npm. Deleting the tag or the GitHub release does not remove a version from npm;
+  `npm deprecate` and a new patch release are the way out.
 - **Required settings**, listed in the [threat model](docs/security/threat-model.md)
   (section 3, Build and release): the tag ruleset for `v*`, the branch ruleset on `main`
   with code-owner review ([ADR 0007](docs/DECISIONS/0007-code-owner-review-for-critical-paths.md)),
   the rules of the environment `npm-publish`, and the npm trusted publisher
-  ([ADR 0009](docs/DECISIONS/0009-npm-trusted-publisher.md)). A change to any of them
+  ([ADR 0009](docs/DECISIONS/0009-npm-trusted-publisher.md)), whose only allowed action
+  is staging ([ADR 0013](docs/DECISIONS/0013-stage-releases-for-approval-on-npm.md)). A change to any of them
   needs the agreement of all maintainers.
 - **npm account:** the npm organization `warded` owns the scope `@warded` and every
   package in it, starting with `@warded/core` ([ADR 0006](docs/DECISIONS/0006-core-package-name.md)).
