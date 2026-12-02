@@ -1,0 +1,36 @@
+{
+  "name": "@warded/core",
+  "dist-tags": {
+    "latest": "0.0.2"
+  },
+  "time": {
+    "created": "2026-11-30T23:21:45.426Z",
+    "modified": "2026-12-01T15:16:33.710Z",
+    "0.0.0": "2026-08-12T16:54:38.586Z",
+    "0.0.0-stage": "2026-11-30T23:21:45.426Z",
+    "0.0.1": "2026-11-30T23:23:22.125Z",
+    "0.0.2": "2026-12-01T15:13:54.727Z"
+  },
+  "versions": {
+    "0.0.1": {
+      "name": "@warded/core",
+      "version": "0.0.1",
+      "dist": {
+        "integrity": "sha512-sjeM2xdmep9KxZbpv4sy93rLr8rie0OFeEkKuvt49IWV8czA7G/gxdU1qmRGcCorF4xzxZz+vJL7qTFGDZS3yw=="
+      }
+    },
+    "0.0.2": {
+      "name": "@warded/core",
+      "version": "0.0.2",
+      "dist": {
+        "integrity": "sha512-Me4cq2hDn0M6mZfU19TnFDhU+PjfFwJChoPnpHH6oqCWG2rqXEoD3mFFToPyL0EgCbgN2GvB4lV2zYdoQF8Uqg==",
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@warded%2fcore@0.0.2",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        }
+      }
+    }
+  }
+}

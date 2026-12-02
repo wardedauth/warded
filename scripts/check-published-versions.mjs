@@ -56,14 +56,17 @@ function readPins(pins) {
   return null;
 }
 
-// Git in the script's own repository only: nothing from the caller's environment or configuration.
+// Git in the script's own repository only: of the caller's environment only these variables pass,
+// so no GIT_* variable, configuration, BASH_ENV, or exported shell function reaches git or the tag check.
+const PASSED = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"];
 function gitEnv() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+  const env = Object.fromEntries(PASSED.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
   return { ...env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_NO_REPLACE_OBJECTS: "1" };
 }
 
 function run(command, args, cwd) {
   const r = spawnSync(command, args, { cwd, env: gitEnv(), encoding: "utf8" });
+  if (r.error || r.status === null) throw new SourceError(`could not run ${command}: ${r.error?.message ?? r.signal}`);
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 
@@ -85,7 +88,7 @@ function missingTool() {
 function fetchRepository(dir, url) {
   const steps = [
     ["init", "-q", "--bare", "--template=", dir],
-    ["-C", dir, "fetch", "-q", "--no-tags", url, "+refs/tags/v*:refs/tags/v*", `+refs/heads/main:${MAIN}`],
+    ["-C", dir, "-c", "http.followRedirects=false", "fetch", "-q", "--no-tags", url, "+refs/tags/v*:refs/tags/v*", `+refs/heads/main:${MAIN}`],
   ];
   for (const args of steps) {
     const r = run("git", args, dir);
@@ -96,10 +99,13 @@ function fetchRepository(dir, url) {
 // Rule 1: the release tag check, unchanged, with the tagged commit as a detached HEAD. Returns the commit.
 function checkTag(dir, version) {
   const tag = `v${version}`;
-  run("git", ["symbolic-ref", "HEAD", "refs/heads/unset"], dir);
+  const head = (...args) => {
+    if (!run("git", args, dir).ok) throw new SourceError(`could not set HEAD for ${tag}`);
+  };
+  head("symbolic-ref", "HEAD", "refs/heads/unset");
   const commit = run("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`], dir);
-  if (commit.ok) run("git", ["update-ref", "--no-deref", "HEAD", commit.out], dir);
-  const r = run("bash", [TAG_CHECK, tag, MAIN], dir);
+  if (commit.ok) head("update-ref", "--no-deref", "HEAD", commit.out);
+  const r = run("bash", ["--noprofile", "--norc", TAG_CHECK, tag, MAIN], dir);
   if (!r.ok) return { reason: (r.err.split("\n").at(-1) ?? "").replace(/^release tag check: /, "") || "failed" };
   return { commit: commit.out };
 }
@@ -122,25 +128,37 @@ async function checkProvenance(fetch, version, dist, commit) {
   } catch {
     throw new SourceError("malformed attestation payload");
   }
+  // A missing field is a source error; a field present with another value is a mismatch.
+  const text = (value, what) => {
+    if (typeof value !== "string") throw new SourceError(`the provenance has no ${what}`);
+    return value;
+  };
+  const list = (value, what) => {
+    if (!Array.isArray(value)) throw new SourceError(`the provenance has no ${what}`);
+    return value;
+  };
   const tag = `v${version}`;
-  const subject = Array.isArray(s?.subject) && s.subject.length === 1 ? s.subject[0] : undefined;
-  const integrity = /^sha512-([A-Za-z0-9+/]+={0,2})$/.exec(dist.integrity ?? "");
-  const workflow = s?.predicate?.buildDefinition?.externalParameters?.workflow;
-  const deps = s?.predicate?.buildDefinition?.resolvedDependencies;
-  const dep = Array.isArray(deps) && deps.length === 1 ? deps[0] : undefined;
-  const invocation = s?.predicate?.runDetails?.metadata?.invocationId;
-  if (s?.predicateType !== SLSA) return `no attestation with predicate type ${SLSA}`;
-  if (subject?.name !== `pkg:npm/%40warded/core@${version}`) return `the subject is not pkg:npm/%40warded/core@${version}`;
-  if (!integrity || subject.digest?.sha512 !== Buffer.from(integrity[1], "base64").toString("hex")) {
+  const build = s?.predicate?.buildDefinition;
+  const subjects = list(s?.subject, "subject");
+  const deps = list(build?.resolvedDependencies, "resolvedDependencies");
+  const workflow = build?.externalParameters?.workflow;
+  const [repository, path, ref] = ["repository", "path", "ref"].map((k) => text(workflow?.[k], `workflow ${k}`));
+  const invocation = text(s?.predicate?.runDetails?.metadata?.invocationId, "invocationId");
+  const integrity = /^sha512-([A-Za-z0-9+/]+={0,2})$/.exec(text(dist.integrity, "dist.integrity"));
+  if (text(s?.predicateType, "predicateType") !== SLSA) return `no attestation with predicate type ${SLSA}`;
+  const subject = `pkg:npm/%40warded/core@${version}`;
+  if (subjects.length !== 1 || subjects[0]?.name !== subject) return `the subject is not ${subject}`;
+  const digest = text(subjects[0].digest?.sha512, "subject digest");
+  if (!integrity || digest !== Buffer.from(integrity[1], "base64").toString("hex")) {
     return "the subject's sha512 digest is not dist.integrity";
   }
-  if (workflow?.repository !== REPOSITORY) return `the workflow repository is not ${REPOSITORY}`;
-  if (workflow.path !== ".github/workflows/release.yml") return "the workflow path is not .github/workflows/release.yml";
-  if (workflow.ref !== `refs/tags/${tag}`) return `the workflow ref is not refs/tags/${tag}`;
-  if (dep?.uri !== `git+${REPOSITORY}@refs/tags/${tag}` || dep.digest?.gitCommit !== commit) {
+  if (repository !== REPOSITORY) return `the workflow repository is not ${REPOSITORY}`;
+  if (path !== ".github/workflows/release.yml") return "the workflow path is not .github/workflows/release.yml";
+  if (ref !== `refs/tags/${tag}`) return `the workflow ref is not refs/tags/${tag}`;
+  if (deps.length !== 1 || deps[0]?.uri !== `git+${REPOSITORY}@refs/tags/${tag}` || deps[0].digest?.gitCommit !== commit) {
     return `the source commit is not the commit of ${tag}`;
   }
-  if (typeof invocation !== "string" || !/^https:\/\/github\.com\/wardedauth\/warded\/actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*$/.test(invocation)) {
+  if (!/^https:\/\/github\.com\/wardedauth\/warded\/actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*$/.test(invocation)) {
     return "the invocation is not a run attempt of wardedauth/warded";
   }
   return null;
