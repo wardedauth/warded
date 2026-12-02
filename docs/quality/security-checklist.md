@@ -311,8 +311,9 @@ return { success: true }                   // after a delete that may have been 
   maintainer's approval on npm with two-factor authentication?
 - Does everything the npm approver compares (version, dist-tag, shasum) come from the checked
   tarball and the tag, never from npm's output? Does the approver identify the release run on
-  GitHub (release event, head commit equal to the signed commit, tag object unchanged, approval
-  in `npm-publish` on that run), not by its summary or tag name alone?
+  GitHub (release event, head commit equal to the signed commit, tag object unchanged, the
+  staging attempt concluded `success`, its deployment approved in `npm-publish` by the other
+  maintainer), not by its summary or tag name alone?
 
 **Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
 `scripts/published-versions.json`)

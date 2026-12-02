@@ -6,7 +6,7 @@ Spec: [`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md)
 
 | Slice | ACs | Areas | Path | Budget | Depends on |
 |---|---|---|---|---|---|
-| S1 — Stage instead of publish, runbook, threat model | AC-1, AC-2, AC-3, AC-4, AC-5 | `.github/workflows/release.yml`, `scripts/test/release-workflow.test.ts`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0013-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 250 | none |
+| S1 — Stage instead of publish, runbook, threat model | AC-1, AC-2, AC-3, AC-4, AC-5 | `.github/workflows/release.yml`, `scripts/test/release-workflow.test.ts`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0013-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 250 | the `paths.deep` glob below, in the adapter before S1 starts |
 | S2 — Version 0.0.3 for the staged test release | AC-8, AC-9 | `packages/warded/package.json`, `packages/warded/src/index.ts`, `packages/warded/test/index.test.ts`, `scripts/test/release-version.test.ts` | standard | 10 | S1 merged |
 
 AC-6 (the trusted publisher setting) is a maintainer's step after S1's merge and must be
@@ -25,7 +25,8 @@ summary step before staging writes version, dist-tag, and the tarball's SHA-1 sh
 publish` in the publish job, a version threshold below 11.15.0, and a summary that takes
 anything from npm's output or uses the tag outside `TAG`. The existing checks that find
 the publish step by `npm publish` (the order tag check, tarball check, publish, and
-`--ignore-scripts`) move to the staging step; a missing staging step is a violation, not
+`--ignore-scripts`) move to the staging step, and the order check becomes tag check,
+tarball check, summary, staging; a missing staging step is a violation, not
 a skipped check; mutations anchored on the step name follow the renamed step. Every other
 existing test stays. The `GOVERNANCE.md` and threat model changes follow the spec's Approval on npm,
 Documents, and residual risk; the release header comment in `release.yml` names staging.
@@ -37,7 +38,14 @@ publisher.
 
 ## Adapter
 
-No new globs: `release.yml` is already in `paths.deep`, and S2 is a version bump.
+`release.yml` is already in `paths.deep`, but its invariant test is not, although it is
+the only automated guard for AC-1 to AC-4. Proposed for Simon, in the adapter before S1
+starts: `scripts/test/release-workflow*`. S2 is a version bump and needs none.
+
+## Budget
+
+Budgets count production lines: `release.yml`, `GOVERNANCE.md`, and the threat model. The
+spec, this plan, ADR 0013, the checklist, and the tests do not count.
 
 ## Order and parallelism
 
@@ -47,8 +55,8 @@ release trust boundary and runs deep with the security reviewer.
 
 ## Revisions
 
-None. Spec review round 1 changed spec and plan before H1 (budget of S1 150 to 250; S2
-depends on S1 only).
+None. Spec review rounds 1 and 2 changed spec and plan before H1 (budget of S1 150 to
+250; S2 depends on S1 only; the `paths.deep` glob for the invariant test).
 
 ## Decisions before delivery
 

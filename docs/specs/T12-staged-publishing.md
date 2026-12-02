@@ -51,8 +51,9 @@ before its approval (O2); whether the publish time is the staging or the approva
 (O3); what npmjs.com shows the approver (O4).
 
 Not documented and not observed, because the test release only approves (limit L4):
-whether a rejected version can be staged again, and whether a rejected stage leaves a key
-in the registry's `time`.
+whether a rejected version can be staged again (irrelevant: a rejected version number is
+never staged again, see Approval on npm), and whether a rejected stage leaves a key in the
+registry's `time`.
 
 ## Behaviour
 
@@ -98,21 +99,28 @@ approving on npm, the starter checks:
 - the release run is identified on GitHub, not by its summary: it is a run of
   `.github/workflows/release.yml` started by the `release` event of the GitHub release the
   starter published; its head commit is the commit the starter signed; the tag `vX.Y.Z`
-  on GitHub still points to that commit (and to the same tag object the starter pushed);
-  its publish job succeeded; and the approval in `npm-publish` is on this run, by the other
-  maintainer, not on another run under the same tag name;
-- the staged version's shasum equals the SHA-1 shasum in that run's job summary;
+  on GitHub still points to the tag object the starter pushed (the starter notes `git
+  rev-parse vX.Y.Z` before the push and compares it with the tag ref on GitHub); the
+  attempt whose summary holds the shasum is the one that staged the version and concluded
+  `success`; and the deployment of that attempt was approved in `npm-publish` by the other
+  maintainer, not a run or attempt under the same tag name;
+- the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
 - the release checks that apply today (`GOVERNANCE.md`, Before approving) were done by the
   approver in `npm-publish`.
 
-If anything does not match, the starter rejects the staged version and tells the other
-maintainers. A staged version that matches no release run is a security incident
-(`SECURITY.md`). Once a month, with the look at the published-versions check, a maintainer
+If anything does not match, the starter rejects every staged version that matches no
+release run, and tells the other maintainers; each of them is a security incident
+(`SECURITY.md`). The release's own staged version is approved only after that, one version
+at a time, and only if it passes every check above; otherwise it is rejected too.
+
+A rejection ends the release. A rejected version number is never staged again: the next
+release uses the next patch version (version bump, signed tag, GitHub release). Once a month, with the look at the published-versions check, a maintainer
 looks at the staged versions of `@warded/core` on npm and rejects any that does not belong
 to a release in progress.
 
 A release is in progress from its GitHub release until its staged version is approved and a
-published-versions run lists it as `proven`, or until its staged version is rejected. The
+published-versions run lists it as `proven`, or until its staged version is rejected or its
+run fails without a stage. The
 next release starts only after that (`GOVERNANCE.md`, "Start one release at a time"): with
 staging, the release run ends before the npm approval, so the end of the run no longer ends
 the release.
@@ -142,8 +150,11 @@ staged or approved version, the check is revised by a new decision and a plan re
   staged versions; the confirmation of the published-versions run by the starter; the
   trusted publisher's allowed action among the required settings.
 - Threat model (section 3): the diagram ends with the staged version and the approval on
-  npm; the trusted publisher setting allows staging only; the residual risk is rewritten
-  (below); release invariant 3 says the publish job stages and never publishes.
+  npm; the trusted publisher setting allows staging only; the paragraph that says only the
+  environment `npm-publish` can publish says it can only stage, and a version goes live only
+  with the approval on npm; the residual risk is rewritten (below); release invariant 3 says
+  the publish job stages and never publishes, and invariant 4 says it stages only the
+  checked tarball.
 - `docs/quality/security-checklist.md` (section 13, release path): the questions and the
   attack test for staging.
 - ADR 0013 records decisions 1–5.
@@ -171,16 +182,18 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
 ## Edge cases
 
 - **Re-run after staging.** A re-run of a release run whose attempt staged the version
-  fails at staging (F5). The approver approves only a staged version whose shasum matches
-  the summary of the successful attempt.
+  fails at staging (F5). The starter approves only a staged version whose shasum matches
+  the summary of the attempt that staged it and concluded `success`.
 - **Staging accepted, attempt failed.** If npm accepted the stage but the attempt failed
   (a network error on the response, a job cancelled after the upload), the starter rejects
-  the stage. A new attempt then stages again if npm allows it (L4); otherwise the release
-  moves to the next patch version.
+  the stage; the release ends, and the next release uses the next patch version.
 - **Rejected stage in the registry.** If a rejected stage leaves a key in the registry's
   `time` (L4), the published-versions check reports an unknown removed version and fails
   until the version is pinned as removed, through the usual pull request agreed by all
-  maintainers (`GOVERNANCE.md`, Checking published versions).
+  maintainers (`GOVERNANCE.md`, Checking published versions). For a stage the maintainers
+  rejected themselves (a failed attempt, a wrong dist-tag, an abandoned release), whose
+  rejection they told each other at the time, the finding is not an incident; the pin pull
+  request names that rejection. A finding for any other rejected stage is an incident.
 - **Attacker stages first.** A version staged by someone else under the version of a
   coming release makes the release's staging fail (F5). The stage matches no successful
   run; the starter rejects it, and it is a security incident.
@@ -193,10 +206,11 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
   removes it after a time is not documented); nothing goes live and no dist-tag moves. The
   monthly look rejects it if its release was abandoned.
 - **Wrong tag.** The dist-tag is fixed at staging (F4). A stage with another dist-tag than
-  `latest` is rejected.
+  `latest` is rejected, and the release moves to the next patch version.
 - **Trusted publisher not restricted.** If the allowed actions still include publish, a
-  changed workflow can publish directly. The settings list in the threat model, checked by
-  the approver of every release, includes the allowed actions.
+  changed workflow can publish directly. The settings list in the threat model includes the
+  allowed actions; the starter checks them on npm while logged in to approve, and the
+  approver in `npm-publish` checks the GitHub settings as today.
 - **npm unavailable at approval.** The approval waits; nothing is live in the meantime.
 - **Batch approval.** npmjs.com can approve several staged versions at once; the starter
   approves one version at a time, after the checks above.
@@ -231,7 +245,8 @@ on anything it cannot prove.
   setting change rests on npm's documentation (F3); the test release does not try it.
 - L4: Whether a rejected version can be staged again, and whether a rejected stage leaves a
   key in the registry's `time`, is neither documented nor observed: the test release only
-  approves. The edge cases above cover both outcomes.
+  approves. A rejected version number is never staged again, so the first does not matter;
+  the edge case "Rejected stage in the registry" covers the second.
 
 ## Out of scope
 

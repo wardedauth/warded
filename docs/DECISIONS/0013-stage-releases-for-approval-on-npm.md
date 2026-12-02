@@ -83,9 +83,12 @@ without a comment period, because the project is before its first beta
 - The release run now ends before the npm approval, so a release stays in progress until
   its staged version is approved and proven, or rejected; only then does the next start.
 - Open until the first staged release: whether the provenance stays attached after the
-  approval, whether a staged version shows in the registry document before it, which
-  publish time the registry records, and whether a rejected version number can be staged
-  again. If the published-versions check fails on any of these, it is revised by a new
-  decision.
+  approval, whether a staged version shows in the registry document before it, and which
+  publish time the registry records. If the published-versions check fails on any of
+  these, it is revised by a new decision.
+- Open beyond it, because the test release only approves: whether a rejected version
+  number can be staged again (it never is: a rejection ends the release, and the next one
+  uses the next patch version), and whether a rejected stage leaves an entry in the
+  registry; if it does, the check reports a removed version until it is pinned.
 - Revisit when npm offers a rule on who may approve, or when the hardware-backed keys of
   issue #14 change how maintainers authenticate on npm.
