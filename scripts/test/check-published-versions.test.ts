@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -290,6 +290,31 @@ describe("check-published-versions", () => {
     }
   });
 
+  // T10 AC-2: git failing to set HEAD for the tag check makes the version could not check; the fetch refuses redirects
+  it.each(["symbolic-ref", "update-ref"])("cannot check a version when git %s fails", async (failing) => {
+    const repo = newSource();
+    release(repo, "2.2.0");
+    const bin = mkdtempSync(join(work, "bin-"));
+    const log = join(bin, "git.log");
+    const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const wrapper = [
+      "#!/bin/sh",
+      `printf '%s\\n' "$*" >> '${log}'`,
+      `case " $* " in *" ${failing} "*) exit 1 ;; esac`,
+      `exec '${realGit}' "$@"`,
+    ];
+    writeFileSync(join(bin, "git"), `${wrapper.join("\n")}\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
+    const { fetch } = recorded({ [REGISTRY]: registry({ "2.2.0": {} }) });
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch, pins: noPins });
+    expect(ok).toBe(false);
+    expect(rowOf(rows, "version", "2.2.0")).toMatchObject({
+      result: "could not check",
+      reason: "rule 1 (tag): could not set HEAD for v2.2.0",
+    });
+    expect(readFileSync(log, "utf8")).toMatch(/-c http\.followRedirects=false fetch /);
+  });
+
   // T10 AC-3: no provenance, another predicate type, subject, digest, repository, workflow path, ref, source commit, or invocation
   it("refuses a version whose provenance does not match", async () => {
     const repo = newSource();
@@ -337,6 +362,16 @@ describe("check-published-versions", () => {
     const marker = `tagged-tree-${Date.now()}.txt`;
     commits["3.1.0"] = release(repo, "3.1.0", { [`packages/warded/${marker}`]: "tagged\n" });
     commitVersion(repo, "3.1.1");
+    // A field missing from the provenance is a source that cannot be read, not a mismatch.
+    const unreadable: Record<string, [(s: ReturnType<typeof statement>) => void, string]> = {
+      "3.2.0": [(s) => delete (s.predicate.buildDefinition as Partial<typeof s.predicate.buildDefinition>).resolvedDependencies, "resolvedDependencies"],
+      "3.2.1": [(s) => delete (s.predicate.runDetails.metadata as { invocationId?: string }).invocationId, "invocationId"],
+    };
+    for (const [v, [change]] of Object.entries(unreadable)) {
+      const s = statement(v, release(repo, v));
+      change(s);
+      routes[attestationsUrl(v)] = attestationsOf(SLSA, s);
+    }
     Object.entries(variants).forEach(([, change], i) => {
       const v = `3.0.${i + 2}`;
       const s = statement(v, commits[v]!);
@@ -351,7 +386,7 @@ describe("check-published-versions", () => {
     routes[attestationsUrl("3.0.13")] = twice;
     routes[attestationsUrl("3.0.14")] = attestationsOf(SLSA, statement("3.0.14", commits["3.0.14"]!));
     routes[attestationsUrl("3.1.0")] = attestationsOf(SLSA, statement("3.1.0", commits["3.1.0"]!));
-    const versions = Object.fromEntries([...Object.keys(reasons), "3.1.0"].map((v) => [v, {}]));
+    const versions = Object.fromEntries([...Object.keys(reasons), "3.1.0", ...Object.keys(unreadable)].map((v) => [v, {}]));
     versions["3.0.0"] = { attestations: false };
     const doc = registry(versions);
     const elsewhere = "https://attestations.example.invalid/3.0.14";
@@ -382,6 +417,12 @@ describe("check-published-versions", () => {
     expect(seen[0]!.length).toBeGreaterThan(0);
     expect(seen[0]!.map((p) => basename(p))).not.toContain(marker);
     expect(readdirSync(scratch)).toEqual([]);
+    for (const [v, [, field]] of Object.entries(unreadable)) {
+      expect(rowOf(rows, "version", v)).toMatchObject({
+        result: "could not check",
+        reason: `rule 2 (provenance): the provenance has no ${field}`,
+      });
+    }
   });
 
   // T10 AC-6: a pinned version passes by its integrity alone, with no tag or attestation request
