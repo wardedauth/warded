@@ -194,11 +194,11 @@ included. No other data is stored.
   off it before or with that pin.
 - The repository is renamed, transferred, or recreated: a rename keeps both IDs but changes
   the name the script fixes, a transfer to another owner changes the owner ID and the name,
-  and a recreated repository has new IDs. After a rename or transfer GitHub redirects the old
-  URL, so every version is `could not check` (the fetch refuses the redirect) until the fixed
-  name changes; after that, and after a recreation, every version published before it is
-  not proven. The fixed name and the pinned IDs then change only through a pull request agreed
-  by all maintainers, which pins every earlier version as unproven, with the reason, as for
+  and a recreated repository has new IDs. After a rename or transfer GitHub redirects the
+  old URL, so every version is `could not check` (the fetch refuses the redirect) until the
+  fixed name changes; after that, and after a recreation, every version published before it
+  is not proven. The fixed name and the pinned IDs then change only through a pull request
+  agreed by all maintainers, which pins every earlier version as unproven, with the reason, as for
   retired keys. Until a release from the new repository moves every dist-tag to a version
   proven under the new pins, the check fails on the dist-tags; the pull request says so. A
   recreated repository is legitimate only after the maintainers have ruled out the attack
@@ -273,8 +273,8 @@ IDs included) fails the run.
 - L4: The repository IDs are pins, read from the clone the check runs in. In a repository
   recreated by an attacker, the workflow, the script, and its pins come from the attacker's
   `main` (as in L2), so the attacker can change them, and the ID binding (rule 3) holds only
-  in a run from a clone made before the recreation, such as a maintainer's machine. The audit log
-  remains the check for a deleted repository.
+  in a run from a clone made before the recreation, such as a maintainer's machine. The
+  audit log remains the check for a deleted repository.
 
 ## Out of scope
 
@@ -362,8 +362,7 @@ package contents; opening issues or advisories automatically.
   repository by its IDs, not only by its name ("Ja, A wie empfohlen", relayed). Because the
   npm CLI writes the provenance's IDs from the publishing job's environment, the binding
   rests on GitHub's record of the run attempt (rule 3), with rule 2's comparison as a first
-  check. Changed: rules 2 and 3, a note on the binding, Pins, Edge cases (rename, transfer, recreation), Error
-  handling, Data, Runbook and documents (pins, threat model), decision 5, limit L4, and
-  AC-13. ADR
-  0012 is unchanged: its decision, proof by tag, provenance, run, and approval, covers
-  what the provenance must state.
+  check. Changed: rules 2 and 3, a note on the binding, Pins, Edge cases (rename, transfer,
+  recreation), Error handling, Data, Runbook and documents (pins, threat model), decision
+  5, limit L4, and AC-13. ADR 0012 is unchanged: its decision, proof by tag, provenance,
+  run, and approval, covers the binding.
