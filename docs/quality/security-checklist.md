@@ -319,6 +319,9 @@ return { success: true }                   // after a delete that may have been 
   dist-tag point only to a proven version?
 - Does the check fetch tags and `main` from the fixed repository URL into its own temporary
   repository, ignoring the clone it runs in, and never write a tagged tree to disk?
+- Does the provenance bind each version to the repository's pinned IDs
+  (`repository_id`, `repository_owner_id`), not only to its name, so a repository deleted and
+  recreated under the same name fails?
 - Does the workflow stay read-only (`contents: read`, `actions: read`), take nothing from the
   triggering event, install nothing, and send its token only to `api.github.com`?
 
@@ -332,9 +335,10 @@ return { success: true }                   // after a delete that may have been 
 - An extra `v*` tag does not remove an entry from the release-change listing; a shallow clone
   makes it fail.
 - A version on npm without a valid tag, with provenance naming another repository, workflow,
-  ref, commit, or digest, with a failed or missing release run, or without a second person's
-  approval is reported; so are an unknown removed version, a dist-tag on an unproven version, and
-  a pinned version whose integrity changed. An unreadable source fails the check.
+  ref, commit, or digest, or another repository ID or owner ID under the same name, with a
+  failed or missing release run, or without a second person's approval is reported; so are an
+  unknown removed version, a dist-tag on an unproven version, and a pinned version whose
+  integrity changed. An unreadable source fails the check.
 
 ---
 

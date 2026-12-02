@@ -1,6 +1,7 @@
 # T10 — Check published versions against signed release tags on a schedule
 
-Status: accepted (2026-12-02, Simon Kraus: "Angenommen"; scope of issue #11)
+Status: accepted (2026-12-02, Simon Kraus: "Angenommen"; scope of issue #11); revision 1
+draft (2026-12-02, see Revisions)
 
 ## Goal
 
@@ -76,7 +77,14 @@ A version `V` in the registry's `versions` is **proven** when all of these hold:
    - the workflow repository `https://github.com/wardedauth/warded`, path
      `.github/workflows/release.yml`, and ref `refs/tags/vV`;
    - the resolved source commit equal to the commit of tag `vV`;
-   - an invocation `https://github.com/wardedauth/warded/actions/runs/<id>/attempts/<n>`.
+   - an invocation `https://github.com/wardedauth/warded/actions/runs/<id>/attempts/<n>`;
+   - the repository IDs `predicate.buildDefinition.internalParameters.github.repository_id`
+     and `repository_owner_id` equal to the pinned ones, compared as strings, as the
+     provenance carries them. The name alone does not bind a version to the repository: an
+     organisation admin can delete `wardedauth/warded` and create it again under the same
+     name, with new IDs and a `main` whose `allowed_signers` they choose, so rule 1 and the
+     name checks above would pass. A missing or non-string ID is a missing field (Error
+     handling); another value makes the version `not proven`.
    A version whose document names no attestations is not proven ("no provenance"); its
    attestations are not requested.
 3. **Run.** That run attempt exists in `wardedauth/warded`; its identity (repository,
@@ -90,6 +98,10 @@ attempt is not yet `completed`, and the version was published less than one hour
 registry's publish time). Pending is reported and does not fail the run; a later run
 decides.
 
+Rule 3 reads the run through the repository's name and needs no ID check of its own: a
+version that reaches it has passed rule 2, so the run attempt its provenance names was
+built in the repository with the pinned IDs, and run IDs are unique across GitHub.
+
 ### Pins
 
 `scripts/published-versions.json` pins what the rules above cannot prove:
@@ -100,6 +112,10 @@ decides.
   with no tag, attestation, or GitHub request.
 - **Removed versions:** version and the publish time the registry keeps for it. Today
   `0.0.0` and `0.0.0-stage`.
+- **Repository:** the IDs GitHub assigned to `wardedauth/warded` and to its owner, as
+  strings: repository ID `1477884351` and owner ID `363091588` (on 2026-12-02 equal to the
+  `0.0.2` provenance and to `id` and `owner.id` of the repository in the GitHub API). Rule 2
+  compares against them; pinned unproven versions are not affected.
 
 ### Further rules
 
@@ -149,8 +165,8 @@ permissions here are not a class C question; any write permission added later is
 
 ## Data
 
-`scripts/published-versions.json` (new, code-owned): the pins above. No other data is
-stored.
+`scripts/published-versions.json` (new, code-owned): the pins above, the repository IDs
+included. No other data is stored.
 
 ## Edge cases
 
@@ -169,6 +185,15 @@ stored.
   proven. After the maintainers have checked it, a pull request agreed by all of them pins
   it as unproven, with the reason, as for retired keys; a new release moves every dist-tag
   off it before or with that pin.
+- The repository is renamed, transferred, or recreated: a rename keeps both IDs but changes
+  the name the script fixes, a transfer to another owner changes the owner ID and the name,
+  and a recreated repository has new IDs. Each makes every version published before it fail
+  rule 2. The fixed name and the pinned IDs then change only through a pull request agreed
+  by all maintainers, which pins every earlier version as unproven, with the reason, as for
+  retired keys. Until a release from the new repository moves every dist-tag to a version
+  proven under the new pins, the check fails on the dist-tags; the pull request says so. A
+  recreated repository is legitimate only after the maintainers have ruled out the attack
+  above.
 - GitHub disables scheduled workflows in a public repository after 60 days without
   activity. The monthly runbook step covers it.
 - Rate limits: the workflow uses its token; a local run without a token uses GitHub's
@@ -179,7 +204,8 @@ stored.
 Fail closed. A network error, a redirect, a non-2xx response from a source that should
 exist, a body that is not the expected JSON, a missing field, a rate limit, or a failing
 git command makes the version `could not check` and fails the run; nothing is skipped.
-A broken or unknown entry in `scripts/published-versions.json` fails the run.
+A broken, unknown, or missing entry in `scripts/published-versions.json` (the repository
+IDs included) fails the run.
 
 ## Runbook and documents
 
@@ -192,14 +218,17 @@ A broken or unknown entry in `scripts/published-versions.json` fails the run.
   - Every `not proven` result is a security incident (`SECURITY.md`). Only `could not
     check` from a source error followed by a passing run, and `pending` within the hour,
     are not.
-  - Pins change only through a pull request agreed by all maintainers. A signing key is
-    retired, and a version that cannot be proven is pinned, only once every dist-tag
-    points to a proven version.
-- Threat model (section 3): the residual risk names the scheduled check and its limits
-  (L1, L2, L3).
+  - Pins, the repository IDs included, change only through a pull request agreed by all
+    maintainers. A signing key is retired, and a version that cannot be proven is pinned,
+    only once every dist-tag points to a proven version (a moved repository excepted, see
+    Edge cases).
+- Threat model (section 3): the residual risk names the scheduled check, that it binds
+  every version to the repository's IDs, so a repository deleted and recreated under the
+  same name does not pass, and its limits (L1, L2, L3).
 - `docs/quality/security-checklist.md` (section 13): the check's files join the release
   path, with questions and required attack tests.
-- ADR 0012 records decisions 1–4.
+- ADR 0012 records decisions 1–4; decision 5 refines what decision 2 calls matching
+  provenance and is recorded here.
 
 ## Decisions (Simon, 2026-12-02)
 
@@ -212,6 +241,8 @@ A broken or unknown entry in `scripts/published-versions.json` fails the run.
 4. Triggers daily, after each release run, and on demand; token `contents: read` and
    `actions: read`; the monthly manual comparison is replaced by the monthly look at the
    check.
+5. (Revision 1) Rule 2 binds a version to the repository by its IDs as well as its name;
+   the IDs are pins.
 
 ## Assumptions and limits
 
@@ -282,6 +313,10 @@ package contents; opening issues or advisories automatically.
 - AC-12 (manual): after the merge, a maintainer starts the workflow on `main`; it passes
   against the live registry (`0.0.1` pinned, `0.0.2` proven, removed versions pinned,
   `latest` on `0.0.2`), and the maintainer notes who received the notification.
+- AC-13: A version whose provenance names another repository ID or owner ID than the pinned
+  ones, under the right repository name, is not proven; provenance without either ID, or
+  with one that is not a string, and a pin file without the repository IDs fail the run as
+  `could not check`.
 
 ## AC → test
 
@@ -299,3 +334,13 @@ package contents; opening issues or advisories automatically.
 | AC-10 | `scripts/test/published-versions-workflow.test.ts` "keeps the check workflow read-only and on main" |
 | AC-11 | manual (Simon) |
 | AC-12 | manual (a maintainer, after the merge) |
+| AC-13 | `scripts/test/check-published-versions.test.ts` "refuses provenance from a repository recreated under the same name" |
+
+## Revisions
+
+- Revision 1 (2026-12-02, draft): Simon decided that rule 2 binds a version to the
+  repository by its IDs, not only by its name ("Ja, A wie empfohlen", relayed). Changed:
+  rule 2, a note on rule 3, Pins, Edge cases (rename, transfer, recreation), Error
+  handling, Data, Runbook and documents (pins, threat model), decision 5, and AC-13. ADR
+  0012 is unchanged: its decision, proof by tag, provenance, run, and approval, covers
+  what the provenance must state.
