@@ -66,8 +66,10 @@ that no single person or company can stall or capture it.
   release cancels the queued one. A release is in progress from its GitHub release until
   its staged version is approved on npm and a run of the published-versions workflow
   lists it as `proven`, or until its staged version is rejected, or its run fails without
-  staging a version. The release run ends before the approval on npm, so the end of the
-  run does not end the release. The next release starts only after that.
+  staging a version. A starter who abandons a release tells the other maintainers and
+  rejects its staged version, if any, as under "Rejecting on npm". The release run ends
+  before the approval on npm, so the end of the run does not end the release. The next
+  release starts only after that.
 - **Checks.** Every job verifies the tag against `.github/allowed_signers` as it is on
   `main` before it installs anything, and the publish job verifies it again after the
   approval. The check and build jobs run without the publishing credential; the publish
@@ -111,6 +113,8 @@ that no single person or company can stall or capture it.
   - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary,
     and where npm shows the stage ID, it equals the one in the log of that attempt's
     staging step;
+  - the Sigstore signing certificate of its provenance, as npm shows it, names that
+    attempt, `.github/workflows/release.yml`, and the signed commit;
   - the checks under "Before approving" were done by the approver in `npm-publish`.
 
   The starter approves one version at a time, never several at once.
