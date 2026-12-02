@@ -1,7 +1,7 @@
 # T10 — Check published versions against signed release tags on a schedule
 
 Status: accepted (2026-12-02, Simon Kraus: "Angenommen"; scope of issue #11); revision 1
-draft (2026-12-02, see Revisions)
+accepted (2026-12-02, Simon Kraus: "Angenommen"; see Revisions)
 
 ## Goal
 
@@ -358,8 +358,9 @@ package contents; opening issues or advisories automatically.
 
 ## Revisions
 
-- Revision 1 (2026-12-02, draft): Simon decided that rule 2 binds a version to the
-  repository by its IDs, not only by its name ("Ja, A wie empfohlen", relayed). Because the
+- Revision 1 (2026-12-02, accepted the same day, Simon Kraus: "Angenommen"): Simon
+  decided that rule 2 binds a version to the repository by its IDs, not only by its name
+  ("Ja, A wie empfohlen", relayed). Because the
   npm CLI writes the provenance's IDs from the publishing job's environment, the binding
   rests on GitHub's record of the run attempt (rule 3), with rule 2's comparison as a first
   check. Changed: rules 2 and 3, a note on the binding, Pins, Edge cases (rename, transfer,
