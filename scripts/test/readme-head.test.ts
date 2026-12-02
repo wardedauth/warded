@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,15 +106,19 @@ describe("README head", () => {
   });
 
   // T11 AC-5: the packed package carries this README with the head
-  it("packs the package README with the head", () => {
-    const out = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-      cwd: pkgDir,
-      encoding: "utf8",
-      env: { ...process.env, npm_config_cache: join(tmpdir(), "warded-npm-cache") },
-    });
-    const packs = JSON.parse(out) as { files: { path: string }[] }[];
-    const files = (packs[0]?.files ?? []).map((f) => f.path);
-    expect(files).toContain("README.md");
-    expect(read("packages/warded/README.md").slice(0, HEAD.length)).toBe(HEAD);
+  it("packs the package README with the head", { timeout: 60_000 }, () => {
+    const work = mkdtempSync(join(tmpdir(), "warded-readme-"));
+    try {
+      const out = execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", work], {
+        cwd: pkgDir,
+        encoding: "utf8",
+        env: { ...process.env, npm_config_cache: join(work, "npm-cache"), npm_config_update_notifier: "false" },
+      });
+      const tarball = (JSON.parse(out) as { filename: string }[])[0]?.filename ?? "";
+      execFileSync("tar", ["-xzf", join(work, tarball), "-C", work, "package/README.md"]);
+      expect(readFileSync(join(work, "package", "README.md"), "utf8").slice(0, HEAD.length)).toBe(HEAD);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });
