@@ -1,7 +1,7 @@
 # T12 — Stage releases on npm for a maintainer's approval
 
-Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen"); revision 1 draft (see
-Revisions)
+Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen"); revision 1
+accepted (2026-12-02, Simon Kraus, relayed: "Angenommen, beides ja"; see Revisions)
 
 ## Goal
 
@@ -391,7 +391,8 @@ any workflow; packages other than `@warded/core`; prerelease tags.
 
 ## Revisions
 
-- Revision 1 (2026-12-02, draft): [issue #23](https://github.com/wardedauth/warded/issues/23).
+- Revision 1 (2026-12-02, accepted the same day, Simon Kraus, relayed: "Angenommen, beides
+  ja"): [issue #23](https://github.com/wardedauth/warded/issues/23).
   Only the starter could end an abandoned release, so a silent starter blocked every later
   release and the edge case "Never approved" was not met. Added: the section Ending an
   abandoned release, decisions 6–10, AC-10, and the edge cases "Abandoned before staging"
