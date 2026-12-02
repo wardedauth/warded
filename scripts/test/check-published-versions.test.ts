@@ -241,7 +241,7 @@ describe("check-published-versions", () => {
     expect(requests).toEqual([REGISTRY]);
   });
 
-  // T10 AC-2: a valid tag only in the caller's clone, with GIT_DIR, an insteadOf for the source URL, and BASH_ENV set by the caller
+  // T10 AC-2: a valid tag only in the caller's clone, with GIT_DIR, an insteadOf for the source URL, BASH_ENV, and an exported git function set by the caller
   it("takes tags only from the source URL, whatever the caller's git environment", async () => {
     const source = newSource();
     commitVersion(source, "2.0.0");
@@ -255,6 +255,8 @@ describe("check-published-versions", () => {
     const startup = join(work, "bash-env");
     writeFileSync(startup, "exit 0\n");
     vi.stubEnv("BASH_ENV", startup);
+    // An exported function bash would run in place of git inside the tag check.
+    vi.stubEnv("BASH_FUNC_git%%", "() { exit 0; }");
     const { fetch } = recorded({
       [REGISTRY]: registry({ "2.0.0": {} }),
       [attestationsUrl("2.0.0")]: attestationsOf(SLSA, statement("2.0.0", commit)),
@@ -325,7 +327,7 @@ describe("check-published-versions", () => {
       "3.0.10": "rule 2 (provenance): the source commit is not the commit of v3.0.10",
       "3.0.11": "rule 2 (provenance): the source commit is not the commit of v3.0.11",
       "3.0.12": "rule 2 (provenance): the subject is not pkg:npm/%40warded/core@3.0.12",
-      "3.0.13": `rule 2 (provenance): no attestation with predicate type ${SLSA}`,
+      "3.0.13": `rule 2 (provenance): more than one attestation with predicate type ${SLSA}`,
       "3.0.14": "rule 2 (provenance): the attestations URL is not the registry's",
     };
     const routes: Record<string, unknown> = {};

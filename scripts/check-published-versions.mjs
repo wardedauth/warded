@@ -117,7 +117,7 @@ async function checkProvenance(fetch, version, dist, commit) {
   const body = await getJson(fetch, attestationsUrl(version));
   if (!isObject(body) || !Array.isArray(body.attestations)) throw new SourceError("malformed attestations");
   const slsa = body.attestations.filter((a) => isObject(a) && a.predicateType === SLSA);
-  if (slsa.length !== 1) return `no attestation with predicate type ${SLSA}`;
+  if (slsa.length !== 1) return `${slsa.length === 0 ? "no" : "more than one"} attestation with predicate type ${SLSA}`;
   const envelope = slsa[0].bundle?.dsseEnvelope;
   if (envelope?.payloadType !== "application/vnd.in-toto+json" || !isText(envelope.payload)) {
     throw new SourceError("malformed attestation envelope");
