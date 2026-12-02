@@ -131,7 +131,7 @@ function violations(source: string): string[] {
   const jobList = Object.entries(jobs).map(([name, job]) => ({ name, job: obj(job), steps: list(obj(job).steps) }));
   const steps = jobList.flatMap((j) => j.steps);
 
-  if (Object.keys(wf).sort().join(",") !== "jobs,name,on,permissions" || wf.name !== "published versions") {
+  if (Object.keys(wf).toSorted().join(",") !== "jobs,name,on,permissions" || wf.name !== "published versions") {
     found.push("workflow: only name, triggers, permissions, and jobs");
   }
   const on = obj(wf.on);
