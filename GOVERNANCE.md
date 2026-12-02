@@ -120,12 +120,14 @@ that no single person or company can stall or capture it.
   staged it from an attempt of that release's run, identified on GitHub as under
   "Approving on npm" (its release event, signed head commit, unchanged tag object, and
   the approval of the attempt in `npm-publish` by the other maintainer; the attempt need
-  not have concluded `success`), its shasum equals that attempt's summary, and, where
-  npm shows the stage ID and the attempt's log has it, the two are equal. If anything
-  does not match, the starter first rejects every staged version that matches no release
-  run. The release's own staged version is approved only after that, and only if it
-  passes every check above; otherwise it is rejected too. Every rejected stage is a
-  security incident ([SECURITY.md](SECURITY.md)), and the organization audit log is
+  not have concluded `success`), its shasum equals that attempt's summary, its
+  provenance names that run, its attempt, `.github/workflows/release.yml`, and the
+  signed commit, and, where npm shows the stage ID and the attempt's log has it, the two
+  are equal. A stage whose provenance is missing or cannot be read matches no run. If
+  anything does not match, the starter first rejects every staged version that matches
+  no release run. The release's own staged version is approved only after that, and only
+  if it passes every check above; otherwise it is rejected too. Every rejected stage is
+  a security incident ([SECURITY.md](SECURITY.md)), and the organization audit log is
   checked, except a stage that matches its release's run and is rejected because its
   attempt failed after npm accepted it (a network error on the response, a cancelled
   job), because of a wrong dist-tag, or because its release was abandoned. A rejection

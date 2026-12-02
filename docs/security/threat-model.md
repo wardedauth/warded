@@ -93,10 +93,10 @@ lockfile, so a compromised development tool there could change them unnoticed.
 
 `release.yml` runs from the tagged commit, so its own checks cannot stop a changed copy
 on a tag outside `main`. The settings below carry that part: only the environment
-`npm-publish` can reach npm, and its approver checks that the tag is on `main`; it can
-only stage, and a staged version goes live only when the maintainer who started the
-release approves it on npm after checking it against the release run on GitHub
-(`GOVERNANCE.md`, Releases).
+`npm-publish` can reach npm, and its approver checks that the tag is on `main`. While
+the trusted publisher allows staging only (below), it can only stage, and a staged
+version goes live only when the maintainer who started the release approves it on npm
+after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases).
 
 Settings the release depends on, checked by a maintainer after every change to them, by
 the approver of every release in `npm-publish` (the GitHub settings), and by the
@@ -115,7 +115,7 @@ maintainer who approves on npm (the trusted publisher):
   allowed action is required to be staging (publish and dist-tag off), so that npm
   refuses a direct publish through it. That holds only once a maintainer has set it,
   right after the workflow that stages is merged and before the next release; the date
-  and what the settings page shows are recorded in the staged publishing spec
+  and what the settings page shows are then added to the staged publishing spec
   ([`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md), AC-6).
   The maintainer who approves on npm and the monthly look (`GOVERNANCE.md`, Releases)
   check it. Nothing in the repository can read it: while publish is allowed, a changed
