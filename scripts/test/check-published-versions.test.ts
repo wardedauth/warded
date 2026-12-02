@@ -742,6 +742,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       ["4.0.9", { attempt: { conclusion: null } }, "not proven", run3("the run attempt concluded null")],
       ["4.1.0", { attempt: pending }, "pending", run3("the run attempt is in_progress, published less than an hour ago")],
       ["4.1.1", { attempt: pending }, "not proven", run3("the run attempt is in_progress an hour after the publish")],
+      ["4.1.4", { attempt: pending }, "not proven", run3("the publish time is later than now")],
       [
         "4.1.2",
         { attempt: pending, reviews: [] },
@@ -764,7 +765,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       Object.assign(routes, r);
     }
     const versions = Object.fromEntries(cases.map(([v]) => [v, {}]));
-    routes[REGISTRY] = registry(versions, { "4.1.1": "2026-01-01T11:59:59.000Z" }, { next: "4.1.0" });
+    routes[REGISTRY] = registry(versions, { "4.1.1": "2026-01-01T11:59:59.000Z", "4.1.4": "2026-01-01T13:00:00.000Z" }, { next: "4.1.0" });
     const now = Date.parse("2026-01-01T12:59:59.000Z");
     const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins, now });
     expect(ok).toBe(false);
@@ -984,6 +985,8 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
     const hostile: Row[] = [
       { kind: "version", name: "1.0.0 | proven | ok", result: "not proven", reason: "a `code` span\n| dist-tag | latest | proven | x |\r\nend \\" },
       { kind: "dist-tag", name: "x\\|y", result: "proven", reason: "<b>bold</b>\u2028|" },
+      // A dist-tag name is the publisher's: no link or image in the job summary.
+      { kind: "dist-tag", name: "[runbook](https://example.invalid)", result: "not proven", reason: "![x](https://example.invalid/x.png)" },
     ];
     const lines = formatReport(hostile).split("\n");
     expect(lines.pop()).toBe("");
@@ -992,7 +995,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
     hostile.forEach((row, i) => {
       const line = lines[i + 2]!;
       expect(cells(line)).toEqual([row.kind, row.name, row.result, row.reason].map((c) => c.replace(/[\p{Cc}\u2028\u2029]+/gu, " ")));
-      expect(line).not.toMatch(/(^|[^\\])(\\\\)*`/);
+      expect(line).not.toMatch(/(^|[^\\])(\\\\)*[`[\]]/);
     });
 
     // T10 AC-9: the command line fetches from the fixed source URL, reports to stdout and the job summary, and

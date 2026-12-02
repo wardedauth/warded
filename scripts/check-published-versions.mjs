@@ -295,6 +295,7 @@ export async function checkPublishedVersions({ repositoryUrl, fetch, pins, now =
         rule = "rule 3 (run)";
         const published = isString(doc.time[version]) ? Date.parse(doc.time[version]) : Number.NaN;
         if (Number.isNaN(published)) throw new SourceError(`the registry has no publish time for ${version}`);
+        if (published > now) return refused("the publish time is later than now");
         if (now - published >= HOUR) return refused(`the run attempt is ${run.status} an hour after the publish`);
         return { result: "pending", reason: `${rule}: the run attempt is ${run.status}, published less than an hour ago` };
       }
@@ -350,8 +351,9 @@ export function sourceFetch(fetch, token) {
   };
 }
 
-// Names and reasons come from outside: escaped, no value can add or change a row of the Markdown table.
-const cell = (value) => String(value).replace(/[\\|`<>]/g, "\\$&").replace(/[\p{Cc}\u2028\u2029]+/gu, " ");
+// Names and reasons come from outside: escaped, no value can add or change a row of the Markdown table,
+// nor become a link or an image in the job summary.
+const cell = (value) => String(value).replace(/[\\|`<>[\]]/g, "\\$&").replace(/[\p{Cc}\u2028\u2029]+/gu, " ");
 
 export function formatReport(rows) {
   const lines = rows.map((r) => `| ${[r.kind, r.name, r.result, r.reason].map(cell).join(" | ")} |`);
