@@ -8,8 +8,13 @@
 # - Runs daily, after every run of the release workflow, and on demand. Every
 #   trigger starts the same check of everything: nothing from the triggering
 #   event is read, and main is checked out whatever the trigger.
-# - The token reads only (contents and actions). It reaches the script step
-#   alone, which sends it only to api.github.com. Nothing is installed and no
+# - The job runs only in the repository with the ID pinned in
+#   scripts/published-versions.json. The ID survives a rename or a transfer,
+#   so the job keeps running then and fails, instead of being skipped by a
+#   guard on the name; a fork has another ID and skips it.
+# - The token reads only (contents and actions). The script step gets it
+#   through its env and sends it only to api.github.com; checkout and
+#   setup-node use it by default to download. Nothing is installed and no
 #   cache is used; the script needs Node.js, git, ssh-keygen, and jq.
 # - Actions are pinned to the same commits as in release.yml; update a pin the
 #   way release.yml describes.
@@ -29,7 +34,7 @@ permissions:
 
 jobs:
   check:
-    if: github.repository == 'wardedauth/warded'
+    if: github.repository_id == '1477884351'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

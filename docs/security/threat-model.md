@@ -127,7 +127,7 @@ Its inputs come from outside: npm's package document and attestations, and GitHu
 attempt record and review history, read over HTTPS with redirects refused. They are
 trusted as npm and GitHub are above; the Sigstore signature of the attestation is not
 verified. Names and reasons from them are escaped before they reach the report and the
-job summary, and the token is sent only to `api.github.com`. Its limits:
+job summary, and the script sends the token only to `api.github.com`. Its limits:
 
 - L1: GitHub's review history is per run, not per attempt, and names a GitHub user, not a
   maintainer: an approval on an earlier attempt, or by a second account an attacker
@@ -164,7 +164,10 @@ Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` 
    signed the tag.
 6. The published-versions check only reads: contents and actions read, `main` checked out
    whatever the trigger, nothing taken from the triggering event, nothing installed, and
-   the token only in the script step (`published-versions-workflow.test.ts`). A version
+   no expression naming the token except in the script step's env; the GitHub-owned
+   checkout and setup-node use it by default to download. Its job is guarded by the
+   pinned repository ID, so a rename or a transfer makes it fail, not skip
+   (`published-versions-workflow.test.ts`). A version
    without all four proofs or a matching pin fails it (`check-published-versions.test.ts`).
 
 The npm side holds these settings, checked by a maintainer after every change to them

@@ -85,7 +85,8 @@ that no single person or company can stall or capture it.
   successful release run of this repository on the tag's commit, and an approval in
   `npm-publish` by someone other than the person who started that run attempt) or
   `pinned`; a version released less than an hour ago whose run is still going is
-  `pending`. Any other result fails the run.
+  `pending` (a publish time up to five minutes ahead of the runner's clock counts as
+  now). Any other result fails the run.
   - After every release, the approver confirms that a run of the workflow on `main`
     after the release (scheduled, after the release run, or started on `main`) lists the
     new version as `proven`, and starts the workflow on `main` again if none does yet.
@@ -104,7 +105,8 @@ that no single person or company can stall or capture it.
     maintainers have checked it, and only once every dist-tag points to a proven version.
   - If this repository is renamed, transferred, or recreated, every check fails until a
     pull request agreed by all maintainers changes the repository name in the script or
-    the pinned IDs and pins every earlier version with the reason; the check then fails
+    the pinned IDs (and, for a new repository ID, the workflow's guard, which names it)
+    and pins every earlier version with the reason; the check then fails
     on the dist-tags until a new release moves them, and that pull request says so. A
     recreated repository is accepted only once the maintainers have ruled out that an
     attacker recreated it.

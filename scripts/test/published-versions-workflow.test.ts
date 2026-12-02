@@ -80,7 +80,9 @@ function runStyles(source: string, doc: Document.Parsed): boolean {
 }
 
 const installs = /\b(?:pnpm|npm|yarn)\s+(?:install|i|ci|add|exec|dlx|run)\b|\bnpx\b|\bcorepack\b|pnpm\/action-setup/;
-const repositoryCondition = "github.repository == 'wardedauth/warded'";
+// The guard names the pinned repository ID, which a rename or a transfer keeps.
+const pins = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "published-versions.json"), "utf8")) as { repository: { id: string } };
+const repositoryCondition = `github.repository_id == '${pins.repository.id}'`;
 const readOnly = { contents: "read", actions: "read" };
 const tokenExpression = "${{ github.token }}";
 const scriptRun = "node scripts/check-published-versions.mjs";
@@ -90,7 +92,7 @@ const triggers = { schedule: [{ cron: "" }], workflow_run: { workflows: ["releas
 // comments, layout, and key order do not matter. A change to it is a change
 // to this test too.
 const reviewedJob = parse(`
-    if: github.repository == 'wardedauth/warded'
+    if: ${repositoryCondition}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -144,7 +146,7 @@ function violations(source: string): string[] {
   if (!same(wf.permissions, readOnly) || permissions.some((e) => at(e) !== "permissions" && !same(e.value, readOnly))) {
     found.push("permissions: contents and actions read only");
   }
-  if (jobList.length === 0 || jobList.some(({ job }) => job.if !== repositoryCondition)) found.push("jobs: run only in wardedauth/warded");
+  if (jobList.length === 0 || jobList.some(({ job }) => job.if !== repositoryCondition)) found.push("jobs: run only in the repository with the pinned ID");
   for (const step of steps) {
     const uses = str(step.uses);
     if ("uses" in step && !/^actions\/[\w.-]+@[0-9a-f]{40}$/.test(uses)) found.push(`actions: GitHub-owned and pinned to a commit SHA: ${uses}`);
@@ -221,12 +223,17 @@ describe("published-versions.yml", () => {
     expect(violations(job)).toContain("permissions: contents and actions read only");
   });
 
-  // T10 AC-10: the job runs only in the repository itself.
+  // T10 AC-10: the job runs only in the repository itself, guarded by its pinned ID, so a rename or a
+  // transfer cannot turn the check into a skipped job that fails nothing.
   it("refuses a job without the repository guard", () => {
     const always = mutate(`    if: ${repositoryCondition}\n`, "    if: always()\n");
-    expect(violations(always)).toContain("jobs: run only in wardedauth/warded");
+    expect(violations(always)).toContain("jobs: run only in the repository with the pinned ID");
     const none = mutate(`    if: ${repositoryCondition}\n`, "");
-    expect(violations(none)).toContain("jobs: run only in wardedauth/warded");
+    expect(violations(none)).toContain("jobs: run only in the repository with the pinned ID");
+    const byName = mutate(`    if: ${repositoryCondition}\n`, "    if: github.repository == 'wardedauth/warded'\n");
+    expect(violations(byName)).toContain("jobs: run only in the repository with the pinned ID");
+    const otherId = mutate(`    if: ${repositoryCondition}\n`, "    if: github.repository_id == '1'\n");
+    expect(violations(otherId)).toContain("jobs: run only in the repository with the pinned ID");
   });
 
   // T10 AC-10: GitHub-owned actions only, each pinned to a commit SHA.
@@ -289,7 +296,7 @@ describe("published-versions.yml", () => {
     const orTrue = mutate(`run: ${scriptRun}`, `run: ${scriptRun} || true`);
     expect(violations(orTrue)).toContain("check: as reviewed");
     expect(violations(orTrue)).toContain("token: only GH_TOKEN in the env of the script step");
-    const second = mutate(/(\njobs:\n)/, "$1  other:\n    if: github.repository == 'wardedauth/warded'\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n");
+    const second = mutate(/(\njobs:\n)/, `$1  other:\n    if: ${repositoryCondition}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n`);
     expect(violations(second)).toContain("check: as reviewed");
   });
 
