@@ -306,6 +306,11 @@ return { success: true }                   // after a delete that may have been 
 - Can an administrator bypass the environment's required reviewers?
 - Does anything but the publish job get `id-token: write`, and does the publish job install or
   run anything beyond GitHub-owned actions pinned to a SHA and the checks?
+- Does the publish job only stage (`npm stage publish`), never `npm publish` or `npm dist-tag`,
+  and does the trusted publisher allow staging only, so a version goes live only after a
+  maintainer's approval on npm with two-factor authentication?
+- Does everything the npm approver compares (version, dist-tag, shasum, integrity) come from
+  the checked tarball and the tag, never from npm's output?
 
 **Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
 `scripts/published-versions.json`)
@@ -335,6 +340,8 @@ return { success: true }                   // after a delete that may have been 
   handover is refused.
 - An extra `v*` tag does not remove an entry from the release-change listing; a shallow clone
   makes it fail.
+- A `release.yml` whose publish job runs `npm publish`, accepts an npm older than 11.15.0, or
+  writes npm's output to the approver's summary is refused.
 - A version on npm without a valid tag, with provenance naming another repository, workflow,
   ref, commit, or digest, with another repository ID or owner ID under the same name (in the
   provenance or in the run attempt's record), with a failed or missing release run, or without
