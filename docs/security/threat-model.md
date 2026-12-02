@@ -111,8 +111,8 @@ maintainer who approves on npm (the trusted publisher):
   can deploy to it;
 - npm: the trusted publisher of `@warded/core` is `wardedauth/warded`, workflow
   `release.yml`, environment `npm-publish`, set only after the environment is
-  protected; its only allowed action is staging (publish and dist-tag are off), so a
-  direct publish through it is refused; no other trusted publisher exists for any
+  protected; its only allowed action is staging (publish and dist-tag are off), so npm
+  refuses a direct publish through it; no other trusted publisher exists for any
   `@warded` package. A maintainer sets the allowed action right after the workflow that
   stages is merged and before the next release; the maintainer who approves on npm and
   the monthly look (`GOVERNANCE.md`, Releases) check it. Nothing in the repository can
@@ -123,7 +123,8 @@ admin account can still run a changed workflow and stage a version without a sig
 and without a second maintainer: it pushes a `v*` tag on a commit outside `main` whose
 `release.yml` skips the checks, removes the protection of `npm-publish`, and publishes a
 release. The trusted publisher still matches, because npm checks only the repository,
-the workflow file name, and the environment name. It cannot make that version live.
+the workflow file name, and the environment name. While the trusted publisher allows
+staging only (the setting above), it cannot make that version live.
 Publishing needs a maintainer's npm account and its second factor, either to approve a
 staged version or to publish directly (the package refuses tokens, not interactive
 logins with two-factor authentication), or to change the trusted publisher back. npm

@@ -113,15 +113,20 @@ that no single person or company can stall or capture it.
   - the checks under "Before approving" were done by the approver in `npm-publish`.
 
   The starter approves one version at a time, never several at once.
-- **Rejecting on npm.** If anything does not match, the starter rejects every staged
-  version that matches no release run and tells the other maintainers; each of them is a
-  security incident ([SECURITY.md](SECURITY.md)). A rejection removes the stage for
-  good, so before rejecting such a stage the starter records its stage ID, who staged
-  it, its version, dist-tag, shasum, and provenance, keeps its tarball (`npm stage
-  download`), and checks the organization audit log. The release's own staged version is
-  approved only after that, and only if it passes every check above; otherwise it is
-  rejected too. A stage whose attempt failed after npm accepted it (a network error on
-  the response, a cancelled job) is rejected. A rejection ends the release, and a
+- **Rejecting on npm.** A rejection removes a stage for good, so before every rejection
+  the maintainer who rejects records the stage's ID, who staged it, its version,
+  dist-tag, shasum, and provenance, keeps its tarball (`npm stage download`), and tells
+  the other maintainers. A stage matches a release run only if the trusted publisher
+  staged it, an attempt of that release's run, identified on GitHub as under
+  "Approving on npm", staged it, its shasum equals that attempt's summary, and, where
+  npm shows it, its stage ID equals the one in that attempt's log. If anything does not
+  match, the starter first rejects every staged version that matches no release run. The
+  release's own staged version is approved only after that, and only if it passes every
+  check above; otherwise it is rejected too. Every rejected stage is a security incident
+  ([SECURITY.md](SECURITY.md)), and the organization audit log is checked, except a
+  stage that matches its release's run and is rejected because its attempt failed after
+  npm accepted it (a network error on the response, a cancelled job), because of a wrong
+  dist-tag, or because its release was abandoned. A rejection ends the release, and a
   rejected version number is never staged again: the next release uses the next patch
   version (version bump, signed tag, GitHub release). A re-run of a run that already
   staged its version fails at staging; the starter approves only the stage whose shasum
@@ -145,15 +150,16 @@ that no single person or company can stall or capture it.
     the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one
     user of a failed run, and that user can be the account under attack. At the same
     time, the maintainer checks on npm that the trusted publisher of `@warded/core` still
-    allows staging only, and looks at its staged versions: a stage of an abandoned
-    release is rejected, and the maintainers tell each other; any other stage that
-    belongs to no release in progress is a security incident, handled as under
-    "Rejecting on npm". The published-versions check cannot see staged versions.
+    allows staging only, and looks at its staged versions: every stage that belongs to
+    no release in progress is rejected as under "Rejecting on npm", and is a security
+    incident unless it matches the run of an abandoned release. The published-versions
+    check cannot see staged versions.
   - Every `not proven` result is a security incident ([SECURITY.md](SECURITY.md)), and so
     is every `could not check`, except one from a source error followed by a passing run.
     `pending` within the hour is not. Nor is an unknown removed version that is a stage
-    the maintainers rejected themselves (a failed attempt, a wrong dist-tag, an abandoned
-    release) and whose rejection they told each other at the time; the pull request that
+    the maintainers rejected themselves without an incident under "Rejecting on npm" (a
+    failed attempt, a wrong dist-tag, an abandoned release, each matching its release's
+    run) and whose rejection they told each other at the time; the pull request that
     pins it names that rejection. A finding for any other rejected stage is an incident.
   - The pins in [`scripts/published-versions.json`](scripts/published-versions.json) (the
     versions the release path cannot prove, the versions removed from the registry, and
