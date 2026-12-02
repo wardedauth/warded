@@ -65,11 +65,10 @@ that no single person or company can stall or capture it.
 - **Start one release at a time.** GitHub keeps only one waiting run, and a further
   release cancels the queued one. A release is in progress from its GitHub release until
   its staged version is approved on npm and a run of the published-versions workflow
-  lists it as `proven`, or until its staged version is rejected, or its run fails without
-  staging a version. A starter who abandons a release tells the other maintainers and
-  rejects its staged version, if any, as under "Rejecting on npm". The release run ends
-  before the approval on npm, so the end of the run does not end the release. The next
-  release starts only after that.
+  lists it as `proven`, until its staged version is rejected or its run fails without
+  staging a version, or until it is ended as abandoned (see "Ending an abandoned
+  release"). The release run ends before the approval on npm, so the end of the run does
+  not end the release. The next release starts only after that.
 - **Checks.** Every job verifies the tag against `.github/allowed_signers` as it is on
   `main` before it installs anything, and the publish job verifies it again after the
   approval. The check and build jobs run without the publishing credential; the publish
@@ -131,17 +130,50 @@ that no single person or company can stall or capture it.
   commit (the job writes the rest of the provenance itself, so that does not count),
   and, where npm shows the stage ID and the attempt's log has it, the two are equal. A
   stage whose signing certificate is missing or cannot be read matches no run. If
-  anything does not match, the starter first rejects every staged version that matches
-  no release run. The release's own staged version is approved only after that, and only
-  if it passes every check above; otherwise it is rejected too. Every rejected stage is
-  a security incident ([SECURITY.md](SECURITY.md)), except a stage that matches its
-  release's run and is rejected because its attempt failed after npm accepted it (a
-  network error on the response, a cancelled job), because of a wrong dist-tag, or
-  because its release was abandoned. A rejection ends the release, and a rejected
-  version number is never staged again: the next release uses the next patch version
-  (version bump, signed tag, GitHub release). A re-run of a run that already staged its
+  anything does not match, the maintainer who rejects first rejects every staged version
+  that matches no release run. The release's own staged version is approved only after
+  that, and only if it passes every check above; otherwise it is rejected too. Every
+  rejected stage is a security incident ([SECURITY.md](SECURITY.md)), except a stage that
+  matches its release's run and is rejected because its attempt failed after npm
+  accepted it (a network error on the response, a cancelled job), because of a wrong
+  dist-tag, or because its release was abandoned and no incident under "Ending an
+  abandoned release" applies. A rejection ends the release, and a rejected version number
+  is never staged again: the next release uses the next patch version (version bump,
+  signed tag, GitHub release). A re-run of a run that already staged its
   version fails at staging; the starter approves only the stage whose shasum matches the
   summary of the attempt that staged it.
+- **Ending an abandoned release.** The starter can end their release as abandoned at any
+  time. Any other maintainer can end it once 14 days have passed since its GitHub release
+  was published without an approval of its staged version on npm, and no earlier than 3
+  days after the notice below. Whether the starter can be reached is no condition of its
+  own.
+  - Notice: when the 14 days have passed, a maintainer other than the starter tells the
+    starter and all maintainers which release and version it is, and that it will be
+    ended no earlier than 3 days later; the first such notice starts the 3 days. Until
+    then only the starter ends the release, by approving its staged version after every
+    check under "Approving on npm" or by abandoning it; an answer alone does not stop the
+    3 days.
+  - Ending: the maintainer who ends the release first cancels its run if it has not
+    completed (cancelling also stops a deployment waiting in `npm-publish`) and waits
+    until GitHub shows the run completed; that moment is the cutoff for stages from the
+    run. They do the checks under "Approving on npm" that need no approval, as the
+    starter would (the tag object is the one the starter shared before the push), and
+    reject, each as under "Rejecting on npm", the release's staged version, if any, and
+    every other stage that does not match the run of a release in progress, each of those
+    as an incident. The release ends when its staged version is rejected or, if the run
+    staged none, at the cutoff. They then tell all maintainers the reason, the run they
+    cancelled, and the record of each rejected stage. A staged version approved on npm
+    before it is rejected ends the release as approved, not as abandoned.
+  - Incidents: rejecting the staged version of an abandoned release is not a security
+    incident only if the stage matches the run of its release; no check under "Before
+    approving" or "Approving on npm" failed, in the results of the maintainer who ends
+    the release or as another maintainer reported it, other than a failed attempt or a
+    wrong dist-tag, which keep their exemption under "Rejecting on npm"; and since the
+    GitHub release the organization audit log shows no change to the required settings,
+    and the history on `main` no change to `.github/allowed_signers`, `release.yml`, or
+    the release scripts, that all maintainers did not agree to. Otherwise it is an
+    incident ([SECURITY.md](SECURITY.md)), and so is every stage from the run of a
+    release ended as abandoned that is staged after the cutoff.
 - **Checking published versions.** The workflow
   [`.github/workflows/published-versions.yml`](.github/workflows/published-versions.yml)
   checks every version of `@warded/core` on npm daily, after every run of the release
@@ -161,17 +193,20 @@ that no single person or company can stall or capture it.
     the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one
     user of a failed run, and that user can be the account under attack. At the same
     time, the maintainer checks on npm that the trusted publisher of `@warded/core` still
-    allows staging only, and looks at its staged versions: every stage that belongs to
-    no release in progress is rejected as under "Rejecting on npm", and is a security
-    incident unless it matches the run of an abandoned release. The published-versions
-    check cannot see staged versions.
+    allows staging only, and looks at its staged versions: every stage that does not
+    match the run of a release in progress is rejected as under "Rejecting on npm", with
+    its rule for incidents. For every release in progress whose GitHub release is more
+    than 14 days old and whose staged version is not approved, the maintainer sends the
+    notice under "Ending an abandoned release", or approves or abandons it if they started
+    it. The published-versions check cannot see staged versions.
   - Every `not proven` result is a security incident ([SECURITY.md](SECURITY.md)), and so
     is every `could not check`, except one from a source error followed by a passing run.
     `pending` within the hour is not. Nor is an unknown removed version that is a stage
     the maintainers rejected themselves without an incident under "Rejecting on npm" (a
-    failed attempt, a wrong dist-tag, an abandoned release, each matching its release's
-    run) and whose rejection they told each other at the time; the pull request that
-    pins it names that rejection. A finding for any other rejected stage is an incident.
+    failed attempt or a wrong dist-tag, each matching its release's run, or an abandoned
+    release under the conditions of "Ending an abandoned release") and whose rejection
+    they told each other at the time; the pull request that pins it names that
+    rejection. A finding for any other rejected stage is an incident.
   - The pins in [`scripts/published-versions.json`](scripts/published-versions.json) (the
     versions the release path cannot prove, the versions removed from the registry, and
     the IDs GitHub assigned to this repository and its owner) change only through a pull
