@@ -1,124 +1,106 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
+import { type Document, Parser, Scalar, isAlias, isMap, isScalar, parse, parseAllDocuments, visit } from "yaml";
 
 // Attack tests for .github/workflows/release.yml: the invariants of the
-// release path that the file itself must keep. The check reads the workflow
-// line by line (no YAML dependency) and relies on its layout: jobs indented by
-// two spaces, steps by six. Each mutation below must be caught.
+// release path that the file itself must keep. The check parses the workflow
+// as YAML and compares structure, so every spelling YAML allows for a key
+// (plain, quoted, explicit, tagged, aliased, merged) counts the same. On top of
+// that the file must use plain YAML only, so the parser that runs the workflow
+// cannot read it differently. Each mutation below must be caught.
 
 const workflowPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".github", "workflows", "release.yml");
 
-interface Step {
-  uses: string | undefined;
-  run: string;
-  text: string;
-  // The run block is neither a literal block (|) nor a plain scalar on one
-  // line, so YAML may fold or join its lines in ways this reader does not.
-  otherScalar: boolean;
+// Merge keys are resolved, so a key brought in through "<<" counts like one
+// written in place; duplicate keys are errors.
+const parseOptions = { merge: true, uniqueKeys: true, strict: true } as const;
+
+type Obj = Record<string, unknown>;
+
+function isObj(value: unknown): value is Obj {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-interface Job {
-  name: string;
-  text: string;
-  steps: Step[];
+function obj(value: unknown): Obj {
+  return isObj(value) ? value : {};
 }
 
-function indentOf(line: string): number {
-  return line.length - line.trimStart().length;
+function str(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
-function parseStep(lines: string[]): Step {
-  const text = lines.join("\n");
-  const uses = /^\s*(?:- )?uses:\s*(\S+)/m.exec(text)?.[1];
-  let run = "";
-  let otherScalar = false;
-  lines.forEach((line, i) => {
-    const m = /^(\s*)(- )?run\s*:\s*(.*)$/.exec(line);
-    if (!m) return;
-    const keyIndent = (m[1] ?? "").length + (m[2] ? 2 : 0);
-    const value = (m[3] ?? "").trim();
-    const deeper: string[] = [];
-    for (const next of lines.slice(i + 1)) {
-      if (next.trim() !== "" && indentOf(next) <= keyIndent) break;
-      deeper.push(next);
-    }
-    if (value === "|") {
-      run += deeper.map((l) => `${l}\n`).join("");
-    } else {
-      // A plain scalar on one line; anything else (>, |-, quotes, a
-      // continuation line) counts as another form, and its lines are kept.
-      if (value === "" || /^[|>"'&*!]/.test(value) || deeper.some((l) => l.trim() !== "")) otherScalar = true;
-      run += [value, ...deeper].map((l) => `${l}\n`).join("");
-    }
+function list(value: unknown): Obj[] {
+  return Array.isArray(value) ? value.map(obj) : [];
+}
+
+const same = isDeepStrictEqual;
+
+// Every key and value of the document, with the path of keys and indexes to it.
+function entries(value: unknown, path: string[] = []): Entry[] {
+  const children: [string, unknown][] = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : isObj(value) ? Object.entries(value) : [];
+  return children.flatMap(([key, child]) => [{ path: [...path, key], key, value: child }, ...entries(child, [...path, key])]);
+}
+
+// Every key and every string value of the document.
+function strings(value: unknown): string[] {
+  return entries(value).flatMap((e) => (typeof e.value === "string" ? [e.key, e.value] : [e.key]));
+}
+
+// Plain YAML only: every key a plain string scalar, and no tag, anchor, alias,
+// explicit key, or directive anywhere in the source.
+const refusedTokens = new Set(["tag", "anchor", "alias", "explicit-key-ind", "directive", "error"]);
+
+function tokenTypes(token: unknown): string[] {
+  if (Array.isArray(token)) return token.flatMap(tokenTypes);
+  if (!isObj(token)) return [];
+  return [...(typeof token.type === "string" ? [token.type] : []), ...Object.values(token).flatMap(tokenTypes)];
+}
+
+function plainYaml(source: string, doc: Document.Parsed): boolean {
+  if (tokenTypes([...new Parser().parse(source)]).some((t) => refusedTokens.has(t))) return false;
+  let plain = true;
+  visit(doc, {
+    Pair(_, pair) {
+      const key = pair.key;
+      if (!isScalar(key) || key.type !== Scalar.PLAIN || typeof key.value !== "string" || key.source === "<<") plain = false;
+    },
+    Node(_, node) {
+      if (isAlias(node) || node.anchor !== undefined || node.tag !== undefined) plain = false;
+    },
   });
-  return { uses, run, text, otherScalar };
+  return plain;
 }
 
-function parseJobs(text: string): Job[] {
-  const lines = text.split("\n");
-  const start = lines.indexOf("jobs:");
-  const jobs: Job[] = [];
-  let current: { name: string; lines: string[] } | undefined;
-  const flush = () => {
-    if (!current) return;
-    const steps: Step[] = [];
-    let step: string[] | undefined;
-    for (const line of current.lines) {
-      if (/^ {6}- /.test(line)) {
-        if (step) steps.push(parseStep(step));
-        step = [line];
-      } else if (step) {
-        if (line.trim() !== "" && indentOf(line) < 6) {
-          steps.push(parseStep(step));
-          step = undefined;
-        } else step.push(line);
-      }
-    }
-    if (step) steps.push(parseStep(step));
-    jobs.push({ name: current.name, text: current.lines.join("\n"), steps });
-  };
-  for (const line of lines.slice(start + 1)) {
-    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
-    if (m) {
-      flush();
-      current = { name: m[1] ?? "", lines: [] };
-    } else if (current) current.lines.push(line);
-  }
-  flush();
-  return jobs;
+// A run value is a literal block or a plain scalar on one line, so no folding
+// or quoting rule of YAML changes what the shell gets from the reviewed text.
+function runStyles(source: string, doc: Document.Parsed): boolean {
+  let ok = true;
+  visit(doc, {
+    Pair(_, pair) {
+      if (!isScalar(pair.key) || pair.key.value !== "run" || isMap(pair.value)) return;
+      const value = pair.value;
+      const literal = isScalar(value) && value.type === Scalar.BLOCK_LITERAL;
+      const oneLine = isScalar(value) && value.type === Scalar.PLAIN && !source.slice(value.range?.[0], value.range?.[1]).includes("\n");
+      if (!literal && !oneLine) ok = false;
+    },
+  });
+  return ok;
 }
 
 const installs = /\b(?:pnpm|npm|yarn)\s+(?:install|i|ci|add|exec|dlx|run)\b|\bnpx\b|pnpm\/action-setup/;
 
-function stepIndex(job: Job, test: (s: Step) => boolean): number {
-  return job.steps.findIndex(test);
-}
-
-// The lines of the block that starts at the first line matching `head`, up to
-// the next line indented no deeper than it; blank lines and comments dropped,
-// trailing comments cut.
-function block(lines: string[], head: RegExp): string[] | undefined {
-  const start = lines.findIndex((l) => head.test(l));
-  const first = lines[start];
-  if (first === undefined) return undefined;
-  const out = [first.replace(/\s+#.*$/, "")];
-  for (const line of lines.slice(start + 1)) {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
-    if (indentOf(line) <= indentOf(first)) break;
-    out.push(line.replace(/\s+#.*$/, ""));
-  }
-  return out;
-}
-
 const tagGuard = '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }';
+const tagSource = "${{ github.event.release.tag_name }}";
+const repositoryCondition = "github.repository == 'wardedauth/warded'";
 
 // A check step fails the job when its script fails: no condition, no
 // continue-on-error, no set +e, and no || except the guard's own exit 1.
-function failsClosed(step: Step): boolean {
-  if (/(?:^\s*|[;&|]\s*)!\s/m.test(step.run)) return false;
-  return step.run.split("\n").every((l) => !l.includes("||") || l.trim() === tagGuard);
+function failsClosed(run: string): boolean {
+  if (/(?:^\s*|[;&|]\s*)!\s/m.test(run)) return false;
+  return run.split("\n").every((l) => !l.includes("||") || l.trim() === tagGuard);
 }
 
 // The commands of a run block: its lines, trimmed, without blank lines and comments.
@@ -145,9 +127,14 @@ const publishNpmLines = [
   'npm publish "./warded-core-${TAG#v}.tgz" --tag latest --access public \\',
 ];
 
-// The reviewed text of the parts that guard the release, without blank and
-// comment lines. A change to them is a change to this test too.
-const reviewedHeader = `
+const jobKeys = new Set(["needs", "if", "runs-on", "timeout-minutes", "environment", "permissions", "env", "outputs", "steps"]);
+const stepKeys = new Set(["name", "id", "uses", "with", "run", "env", "working-directory"]);
+const jobNeeds: Record<string, string> = { build: "check", publish: "build" };
+
+// The reviewed parts that guard the release, as YAML. They are compared as
+// parsed structures, so comments, layout, and key order do not matter. A
+// change to them is a change to this test too.
+const reviewedHeader = parse(`
 name: release
 on:
   release:
@@ -159,17 +146,9 @@ concurrency:
   cancel-in-progress: false
 defaults:
   run:
-    shell: bash`;
-const reviewedCheckStart = `
-  check:
-    if: github.repository == 'wardedauth/warded'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      TAG: \${{ github.event.release.tag_name }}
-    steps:
+    shell: bash
+`);
+const reviewedTagCheck = `
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: \${{ github.sha }}
@@ -177,11 +156,24 @@ const reviewedCheckStart = `
           fetch-depth: 0
       - name: Verify the signed release tag
         run: |
+          # The name goes into a refspec: check its form before the fetch.
           [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
           git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
           scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main`;
-const reviewedBuildStart = `
-  build:
+const reviewedCheckStart = obj(
+  parse(`
+    if: github.repository == 'wardedauth/warded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TAG: \${{ github.event.release.tag_name }}
+    steps:${reviewedTagCheck}
+`),
+);
+const reviewedBuildStart = obj(
+  parse(`
     needs: check
     if: github.repository == 'wardedauth/warded'
     runs-on: ubuntu-24.04
@@ -192,19 +184,10 @@ const reviewedBuildStart = `
       TAG: \${{ github.event.release.tag_name }}
     outputs:
       sha256: \${{ steps.pack.outputs.sha256 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: \${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Verify the signed release tag
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
-          git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
-          scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main`;
-const reviewedPublish = `
-  publish:
+    steps:${reviewedTagCheck}
+`),
+);
+const reviewedPublish = parse(`
     needs: build
     if: github.repository == 'wardedauth/warded'
     runs-on: ubuntu-24.04
@@ -223,6 +206,7 @@ const reviewedPublish = `
           fetch-depth: 0
       - name: Verify the signed release tag after the approval
         run: |
+          # The name goes into a refspec: check its form before the fetch.
           [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
           git fetch --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main"
           scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main
@@ -250,150 +234,161 @@ const reviewedPublish = `
         working-directory: \${{ runner.temp }}/dist
         run: |
           npm publish "./warded-core-\${TAG#v}.tgz" --tag latest --access public \\
-            --provenance --ignore-scripts --registry https://registry.npmjs.org/`;
+            --provenance --ignore-scripts --registry https://registry.npmjs.org/
+`);
 
-function reviewed(lines: string[]): string {
-  return lines.filter((l) => l.trim() !== "" && !l.trim().startsWith("#")).join("\n");
+interface Entry {
+  path: string[];
+  key: string;
+  value: unknown;
 }
 
-function violations(text: string): string[] {
+const at = (e: Entry) => e.path.join(".");
+const cacheKey = (e: Entry) => /cache/.test(e.key) && !(e.key === "package-manager-cache" && e.value === false);
+const run = (s: Obj | undefined) => str(s?.run);
+const uses = (s: Obj | undefined) => str(s?.uses);
+
+// The job matches the reviewed start: the same keys besides the steps, and the
+// same steps up to the tag check.
+function startsAs(job: Obj, start: Obj): boolean {
+  const { steps, ...props } = job;
+  const { steps: reviewedSteps, ...reviewedProps } = start;
+  const head = list(reviewedSteps);
+  return same(props, reviewedProps) && same(list(steps).slice(0, head.length), head);
+}
+
+function violations(source: string): string[] {
   const found: string[] = [];
-  const lines = text.split("\n");
-  const code = lines.filter((l) => !l.trimStart().startsWith("#"));
-  if (block(lines, /^on:/)?.join("\n") !== "on:\n  release:\n    types: [published]") {
-    found.push("trigger: only a published release");
+  const docs = parseAllDocuments(source, parseOptions);
+  const parsed = Array.isArray(docs) ? docs : [];
+  if (parsed.length !== 1 || parsed.some((d) => d.errors.length > 0 || d.warnings.length > 0)) {
+    found.push("yaml: parses cleanly as one document");
   }
-  if (block(lines, /^defaults:/)?.join("\n") !== "defaults:\n  run:\n    shell: bash") {
-    found.push("shell: bash with -e for every run block");
+  const doc = parsed[0];
+  if (!doc) return found;
+  if (!plainYaml(source, doc)) found.push("yaml: plain keys, no tags, anchors, or aliases");
+  if (!runStyles(source, doc)) found.push("run: a literal block or one plain line");
+  // An alias without its anchor parses without an error but cannot resolve.
+  let resolved: unknown;
+  try {
+    resolved = doc.toJS();
+  } catch {
+    if (!found.includes("yaml: parses cleanly as one document")) found.push("yaml: parses cleanly as one document");
+    return found;
   }
-  if (block(lines, /^permissions:/)?.join("\n") !== "permissions:\n  contents: read") {
-    found.push("permissions: contents read for the workflow");
-  }
-  if (code.some((l) => /cache/.test(l) && !/^\s*package-manager-cache: false\s*$/.test(l))) {
-    found.push("cache: no actions cache");
-  }
-  if (code.some((l) => /secrets\.|NODE_AUTH_TOKEN|NPM_TOKEN|registry-url/.test(l))) {
-    found.push("secrets: no token in the run");
-  }
+  const wf = obj(resolved);
+  const all = entries(wf);
+  const text = strings(wf);
+
+  const { jobs: jobsValue, ...header } = wf;
+  if (!same(header, reviewedHeader)) found.push("workflow: header as reviewed");
+  if (!same(wf.on, { release: { types: ["published"] } })) found.push("trigger: only a published release");
+  if (!same(wf.defaults, { run: { shell: "bash" } })) found.push("shell: bash with -e for every run block");
+  if (!same(wf.permissions, { contents: "read" })) found.push("permissions: contents read for the workflow");
+  if (all.some((e) => cacheKey(e) || (typeof e.value === "string" && /cache/.test(e.value)))) found.push("cache: no actions cache");
+  if (text.some((s) => /secrets\.|NODE_AUTH_TOKEN|NPM_TOKEN|registry-url/.test(s))) found.push("secrets: no token in the run");
   // Every step runs, and every run block runs under the workflow's bash -e:
   // no condition or continue-on-error on a step, no other shell or defaults,
   // and no set + that turns errexit or pipefail off.
-  if (code.some((l) => /^ {6,}(?:- )?(?:if|continue-on-error):/.test(l) || /^ {4}continue-on-error:/.test(l))) {
+  const jobs = obj(jobsValue);
+  const jobList = Object.entries(jobs).map(([name, job]) => ({ name, job: obj(job), steps: list(obj(job).steps) }));
+  if (jobList.some(({ job, steps }) => "continue-on-error" in job || steps.some((s) => "if" in s || "continue-on-error" in s))) {
     found.push("steps: every step runs and fails the job");
   }
-  if (code.some((l) => /^\s+(?:- )?shell:/.test(l) && l !== "    shell: bash") || code.some((l) => /^\s+defaults:/.test(l))) {
+  if (jobList.some(({ job, steps }) => Object.keys(job).some((k) => !jobKeys.has(k)) || steps.some((s) => Object.keys(s).some((k) => !stepKeys.has(k))))) {
+    found.push("keys: only the keys a job or step needs");
+  }
+  if (all.some((e) => (e.key === "shell" && at(e) !== "defaults.run.shell") || (e.key === "defaults" && at(e) !== "defaults"))) {
     found.push("shell: no other shell or defaults");
   }
-  if (code.some((l) => /\bset\s+\+/.test(l))) found.push("shell: errexit stays on");
+  if (text.some((s) => /\bset\s+\+/.test(s))) found.push("shell: errexit stays on");
   // TAG comes only from the job-level env of each job; no step sets it, and no
   // step writes the environment or the path of the steps after it.
-  const tagLines = code.filter((l) => /^\s*TAG:/.test(l));
-  if (tagLines.length !== 3 || tagLines.some((l) => l !== "      TAG: ${{ github.event.release.tag_name }}")) {
+  const tagEntries = all.filter((e) => e.key === "TAG");
+  const tagPaths = ["jobs.check.env.TAG", "jobs.build.env.TAG", "jobs.publish.env.TAG"];
+  if (!same(tagEntries.map(at), tagPaths) || tagEntries.some((e) => e.value !== tagSource)) {
     found.push("env: TAG only from the release event");
   }
-  if (code.some((l) => /GITHUB_ENV|GITHUB_PATH/.test(l))) found.push("env: no step writes GITHUB_ENV or GITHUB_PATH");
-  const jobsAt = lines.indexOf("jobs:");
-  if (reviewed(lines.slice(0, Math.max(jobsAt, 0))) !== reviewedHeader.slice(1)) found.push("workflow: header as reviewed");
-  const jobs = parseJobs(text);
-  const jobText = (name: string) => reviewed(`  ${name}:\n${jobs.find((jb) => jb.name === name)?.text ?? ""}`.split("\n"));
-  const startsAs = (name: string, start: string) => (jobText(name) + "\n").startsWith(start.slice(1) + "\n");
-  if (!startsAs("check", reviewedCheckStart)) found.push("check: starts as reviewed, up to the tag check");
-  if (!startsAs("build", reviewedBuildStart)) found.push("build: starts as reviewed, up to the tag check");
-  if (jobText("publish") !== reviewedPublish.slice(1)) found.push("publish: as reviewed");
-  // Keys only in plain spelling outside run blocks, so no quoted or flow-style
-  // key hides from the checks here.
-  if (jobs.some((j) => j.steps.some((st) => st.otherScalar))) found.push("run: a literal block or one plain line");
-  const runLines = new Set(jobs.flatMap((j) => j.steps.flatMap((st) => st.run.split("\n"))));
-  if (code.some((l) => !runLines.has(l) && /^\s*(?:- )?[\w-]+\s+:(?:\s|$)/.test(l))) found.push("keys: plain spelling only");
-  if (code.some((l) => !runLines.has(l) && (/^\s*(?:- )?["'][^"']+["']\s*:/.test(l) || /^\s*(?:- )?\{/.test(l)))) {
-    found.push("keys: plain spelling only");
-  }
-  if (jobs.map((j) => j.name).join(",") !== "check,build,publish") found.push("jobs: check, build, publish");
-  for (const job of jobs) {
-    for (const step of job.steps) {
-      if (step.run.includes("${{")) found.push(`${job.name}: no expression inside a run block`);
-      for (const line of step.run.split("\n")) {
+  if (text.some((s) => /GITHUB_ENV|GITHUB_PATH/.test(s))) found.push("env: no step writes GITHUB_ENV or GITHUB_PATH");
+  if (!startsAs(obj(jobs.check), reviewedCheckStart)) found.push("check: starts as reviewed, up to the tag check");
+  if (!startsAs(obj(jobs.build), reviewedBuildStart)) found.push("build: starts as reviewed, up to the tag check");
+  if (!same(jobs.publish, reviewedPublish)) found.push("publish: as reviewed");
+  if (Object.keys(jobs).join(",") !== "check,build,publish") found.push("jobs: check, build, publish");
+  for (const { name, job, steps } of jobList) {
+    for (const step of steps) {
+      if (run(step).includes("${{")) found.push(`${name}: no expression inside a run block`);
+      for (const line of run(step).split("\n")) {
         for (const m of line.matchAll(/\$\{?TAG\b/g)) {
           const quotes = (line.slice(0, m.index).match(/(?<!\\)"/g) ?? []).length;
-          if (quotes % 2 === 0) found.push(`${job.name}: TAG unquoted`);
+          if (quotes % 2 === 0) found.push(`${name}: TAG unquoted`);
         }
       }
-      if (step.uses && !/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(step.uses)) {
-        found.push(`${job.name}: action not pinned to a commit SHA: ${step.uses}`);
+      if ("uses" in step && !/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(uses(step))) {
+        found.push(`${name}: action not pinned to a commit SHA: ${uses(step)}`);
       }
     }
-    if (!/^ {4}env:\n {6}TAG: \$\{\{ github\.event\.release\.tag_name \}\}$/m.test(job.text)) {
-      found.push(`${job.name}: TAG comes from the release event`);
-    }
-    const needs = { check: [], build: ["    needs: check"], publish: ["    needs: build"] }[job.name] ?? [];
-    const jobLines = job.text.split("\n");
-    if (jobLines.filter((l) => /^ {4}needs:/.test(l)).join("\n") !== needs.join("\n")) found.push(`${job.name}: runs after the job before it`);
-    if (jobLines.filter((l) => /^ {4}if:/.test(l)).join("\n") !== "    if: github.repository == 'wardedauth/warded'") {
-      found.push(`${job.name}: no condition beyond the repository`);
-    }
-    const checkout = job.steps[0];
+    if (obj(job.env).TAG !== tagSource) found.push(`${name}: TAG comes from the release event`);
+    if (job.needs !== jobNeeds[name]) found.push(`${name}: runs after the job before it`);
+    if (job.if !== repositoryCondition) found.push(`${name}: no condition beyond the repository`);
+    const checkout = steps[0];
+    const checkoutWith = obj(checkout?.with);
     if (
-      !checkout?.uses?.startsWith("actions/checkout@") ||
-      !/ref: \$\{\{ github\.sha \}\}/.test(checkout.text) ||
-      !/fetch-depth: 0/.test(checkout.text) ||
-      !/persist-credentials: false/.test(checkout.text)
+      !uses(checkout).startsWith("actions/checkout@") ||
+      checkoutWith.ref !== "${{ github.sha }}" ||
+      checkoutWith["fetch-depth"] !== 0 ||
+      checkoutWith["persist-credentials"] !== false
     ) {
-      found.push(`${job.name}: checks out github.sha with full history`);
+      found.push(`${name}: checks out github.sha with full history`);
     }
-    const tagCheck = stepIndex(
-      job,
+    const tagCheck = steps.findIndex(
       (s) =>
-        s.run.includes('"+refs/heads/main:refs/remotes/origin/main"') &&
-        s.run.includes('scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main'),
+        run(s).includes('"+refs/heads/main:refs/remotes/origin/main"') &&
+        run(s).includes('scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main'),
     );
-    const tagStep = job.steps[tagCheck];
+    const tagStep = steps[tagCheck];
     if (tagStep) {
-      const guard = tagStep.run.split("\n").findIndex((l) => l.trim() === tagGuard);
-      const fetch = tagStep.run.split("\n").findIndex((l) => /\bgit fetch\b/.test(l));
-      if (guard < 0 || guard > fetch) found.push(`${job.name}: tag form checked before the fetch`);
-      if (!failsClosed(tagStep)) found.push(`${job.name}: tag check fails closed`);
-      if (/^\s*env:/m.test(tagStep.text)) found.push(`${job.name}: tag check has no env of its own`);
-      if (/^\s*working-directory:/m.test(tagStep.text)) found.push(`${job.name}: tag check runs in the checkout`);
-      if (commands(tagStep.run).join("\n") !== tagCheckCommands.join("\n")) {
-        found.push(`${job.name}: tag check runs exactly the guard, the fetch, and the check`);
+      const lines = run(tagStep).split("\n");
+      const guard = lines.findIndex((l) => l.trim() === tagGuard);
+      const fetch = lines.findIndex((l) => /\bgit fetch\b/.test(l));
+      if (guard < 0 || guard > fetch) found.push(`${name}: tag form checked before the fetch`);
+      if (!failsClosed(run(tagStep))) found.push(`${name}: tag check fails closed`);
+      if ("env" in tagStep) found.push(`${name}: tag check has no env of its own`);
+      if ("working-directory" in tagStep) found.push(`${name}: tag check runs in the checkout`);
+      if (!same(commands(run(tagStep)), tagCheckCommands)) {
+        found.push(`${name}: tag check runs exactly the guard, the fetch, and the check`);
       }
     }
-    const firstSetup = stepIndex(job, (s) => (s.uses ?? "").startsWith("actions/setup-node@") || installs.test(s.uses ?? "") || installs.test(s.run));
-    if (tagCheck < 0 || (firstSetup >= 0 && firstSetup < tagCheck)) found.push(`${job.name}: tag check before any setup or install`);
-    const permissions = ["    permissions:", "      contents: read", ...(job.name === "publish" ? ["      id-token: write"] : [])];
-    if (block(job.text.split("\n"), /^ {4}permissions:/)?.join("\n") !== permissions.join("\n")) {
-      found.push(`${job.name}: explicit permissions`);
-    }
-    const idToken = /id-token:/.test(job.text);
-    if (job.name !== "publish" && idToken) found.push(`${job.name}: no id-token`);
-    if (job.name === "check" && stepIndex(job, (s) => s.run.includes("scripts/list-release-changes.sh refs/remotes/origin/main")) < 0) {
+    const firstSetup = steps.findIndex((s) => uses(s).startsWith("actions/setup-node@") || installs.test(uses(s)) || installs.test(run(s)));
+    if (tagCheck < 0 || (firstSetup >= 0 && firstSetup < tagCheck)) found.push(`${name}: tag check before any setup or install`);
+    const permissions = { contents: "read", ...(name === "publish" ? { "id-token": "write" } : {}) };
+    if (!same(job.permissions, permissions)) found.push(`${name}: explicit permissions`);
+    if (name !== "publish" && entries(job).some((e) => e.key === "id-token")) found.push(`${name}: no id-token`);
+    if (name === "check" && !steps.some((s) => run(s).includes("scripts/list-release-changes.sh refs/remotes/origin/main"))) {
       found.push("check: lists the release-file changes");
     }
-    if (job.name === "publish") {
-      if (!/^ {6}id-token: write\b/m.test(job.text)) found.push("publish: id-token write");
-      if (!/^ {4}environment: npm-publish\s*$/m.test(job.text)) found.push("publish: environment npm-publish");
-      for (const step of job.steps) {
-        if (step.uses && !step.uses.startsWith("actions/")) found.push(`publish: GitHub-owned actions only: ${step.uses}`);
-        if (installs.test(step.uses ?? "") || installs.test(step.run)) found.push("publish: installs nothing");
-        const tools = /\b(?:pnpm|yarn|npx|node|corepack|bun|deno)\b/.test(step.run);
-        const npm = commands(step.run).some((l) => /\bnpm\b/.test(l) && !publishNpmLines.includes(l));
+    if (name === "publish") {
+      if (obj(job.permissions)["id-token"] !== "write") found.push("publish: id-token write");
+      if (job.environment !== "npm-publish") found.push("publish: environment npm-publish");
+      for (const step of steps) {
+        if ("uses" in step && !uses(step).startsWith("actions/")) found.push(`publish: GitHub-owned actions only: ${uses(step)}`);
+        if (installs.test(uses(step)) || installs.test(run(step))) found.push("publish: installs nothing");
+        const tools = /\b(?:pnpm|yarn|npx|node|corepack|bun|deno)\b/.test(run(step));
+        const npm = commands(run(step)).some((l) => /\bnpm\b/.test(l) && !publishNpmLines.includes(l));
         if (tools || npm) found.push("publish: runs only the release scripts and npm publish");
       }
-      const tarballCheck = stepIndex(job, (s) => s.run.includes("scripts/verify-release-tarball.sh"));
-      const publish = stepIndex(job, (s) => /\bnpm publish\b/.test(s.run));
-      const tarballStep = job.steps[tarballCheck];
-      if (tarballStep && !failsClosed(tarballStep)) found.push("publish: tarball check fails closed");
-      if (tarballStep && block(tarballStep.text.split("\n"), /^\s*env:/)?.slice(1).map((l) => l.trim().split(":")[0]).join(",") !== "SHA256") {
-        found.push("publish: tarball check gets only SHA256 from its env");
-      }
-      if (tarballStep && /^\s*working-directory:/m.test(tarballStep.text)) found.push("publish: tarball check runs in the checkout");
-      if (tarballStep && commands(tarballStep.run).join("\n") !== tarballCheckCommands.join("\n")) {
-        found.push("publish: tarball check runs exactly the check");
+      const tarballCheck = steps.findIndex((s) => run(s).includes("scripts/verify-release-tarball.sh"));
+      const publish = steps.findIndex((s) => /\bnpm publish\b/.test(run(s)));
+      const tarballStep = steps[tarballCheck];
+      if (tarballStep) {
+        if (!failsClosed(run(tarballStep))) found.push("publish: tarball check fails closed");
+        if (Object.keys(obj(tarballStep.env)).join(",") !== "SHA256") found.push("publish: tarball check gets only SHA256 from its env");
+        if ("working-directory" in tarballStep) found.push("publish: tarball check runs in the checkout");
+        if (!same(commands(run(tarballStep)), tarballCheckCommands)) found.push("publish: tarball check runs exactly the check");
       }
       if (tarballCheck < 0 || tarballCheck < tagCheck || publish < tarballCheck) {
         found.push("publish: tag check, then tarball check, then publish");
       }
-      if (publish >= 0 && !/--ignore-scripts/.test(job.steps[publish]?.run ?? "")) found.push("publish: --ignore-scripts");
+      if (publish >= 0 && !/--ignore-scripts/.test(run(steps[publish]))) found.push("publish: --ignore-scripts");
     }
   }
   return found;
@@ -409,6 +404,7 @@ function mutate(from: string | RegExp, to: string): string {
 
 describe("release.yml", () => {
   // T5 AC-7: the workflow as committed keeps every invariant.
+  // T9 AC-1: read with a YAML parser, as one clean document of plain YAML.
   it("keeps every invariant of the release path", () => {
     expect(violations(workflow)).toEqual([]);
   });
@@ -578,9 +574,11 @@ describe("release.yml", () => {
   });
 
   // T5 AC-7: no quoted key or other directory takes a check out of the rules above.
+  // T9 AC-1: the parsed key counts, whatever its spelling.
   it("refuses quoted keys and a check outside the checkout", () => {
     const quoted = mutate("      - name: Check the tarball\n", '      - name: Check the tarball\n        "continue-on-error": true\n');
-    expect(violations(quoted)).toContain("keys: plain spelling only");
+    expect(violations(quoted)).toContain("steps: every step runs and fails the job");
+    expect(violations(quoted)).toContain("yaml: plain keys, no tags, anchors, or aliases");
     const elsewhere = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        working-directory: /tmp/other\n");
     expect(violations(elsewhere)).toContain("publish: tarball check runs in the checkout");
     const tagElsewhere = mutate(
@@ -600,7 +598,7 @@ describe("release.yml", () => {
     const quoted = mutate("      - run: pnpm lint\n", '      - run: "pnpm lint"\n');
     expect(violations(quoted)).toContain("run: a literal block or one plain line");
     const spaced = mutate("      - name: Check the tarball\n", "      - name: Check the tarball\n        continue-on-error : true\n");
-    expect(violations(spaced)).toContain("keys: plain spelling only");
+    expect(violations(spaced)).toContain("steps: every step runs and fails the job");
   });
 
   // T5 AC-7: no env, step, or path around the checks changes what they run.
@@ -629,5 +627,38 @@ describe("release.yml", () => {
   it("refuses a token", () => {
     const text = mutate("      - name: Publish to npm\n", "      - name: Publish to npm\n        env:\n          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n");
     expect(violations(text)).toContain("secrets: no token in the run");
+  });
+
+  // T9 AC-2: a key after a tag check counts the same in every YAML spelling.
+  it("catches a key in any YAML spelling after a tag check", () => {
+    const spellings = {
+      explicit: "      - run: pnpm test\n        ? continue-on-error\n        : true\n",
+      tagged: "      - run: pnpm test\n        !!str if: false\n",
+      alias: "      - name: &key continue-on-error\n        run: pnpm test\n        *key : true\n",
+      merge: "      - run: pnpm test\n        env: &tolerate\n          continue-on-error: true\n        <<: *tolerate\n",
+    };
+    for (const [spelling, step] of Object.entries(spellings)) {
+      const found = violations(mutate("      - run: pnpm test\n", step)).map((f) => `${spelling}: ${f}`);
+      expect(found).toContain(`${spelling}: steps: every step runs and fails the job`);
+      expect(found).toContain(`${spelling}: yaml: plain keys, no tags, anchors, or aliases`);
+    }
+  });
+
+  // T9 AC-3: the tarball check fails closed on its own.
+  it("refuses a tarball check that cannot fail the job", () => {
+    const text = mutate(/(run: scripts\/verify-release-tarball\.sh .*)/, "$1 || true");
+    expect(violations(text)).toContain("publish: tarball check fails closed");
+  });
+
+  // T9 AC-4: a workflow that another parser could read differently fails.
+  it("refuses a workflow that does not parse cleanly", () => {
+    const duplicate = mutate("      - run: pnpm test\n", "      - run: pnpm test\n        run: true\n");
+    expect(violations(duplicate)).toContain("yaml: parses cleanly as one document");
+    const second = `${workflow}---\nname: other\n`;
+    expect(violations(second)).toContain("yaml: parses cleanly as one document");
+    const broken = mutate("      - run: pnpm test\n", "      - run: pnpm test\n     bad: [\n");
+    expect(violations(broken)).toContain("yaml: parses cleanly as one document");
+    const unresolved = mutate("      - run: pnpm test\n", "      - run: pnpm test\n        *missing : true\n");
+    expect(violations(unresolved)).toContain("yaml: parses cleanly as one document");
   });
 });
