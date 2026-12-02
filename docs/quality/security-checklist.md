@@ -315,7 +315,10 @@ return { success: true }                   // after a delete that may have been 
   attempt's triggering actor), and does a missing or unreadable one fail the run?
 - Are pinned exceptions bound to the registry's integrity or publish time, so a changed version
   under a pinned name fails?
-- Are removed versions and dist-tags checked, not only the current `versions`?
+- Are removed versions and dist-tags checked, not only the current `versions`, and may a
+  dist-tag point only to a proven version?
+- Does the check fetch tags and `main` from the fixed repository URL into its own temporary
+  repository, ignoring the clone it runs in, and never write a tagged tree to disk?
 - Does the workflow stay read-only (`contents: read`, `actions: read`), take nothing from the
   triggering event, install nothing, and send its token only to `api.github.com`?
 

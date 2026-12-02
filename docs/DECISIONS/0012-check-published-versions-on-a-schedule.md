@@ -52,12 +52,18 @@ without a comment period, because the project is before its first beta
 - The workflow `published-versions.yml` checks every version of `@warded/core` daily,
   after every release run, and on demand, with `contents: read` and `actions: read` only.
 - The monthly manual comparison ends. Instead, after every release the approver confirms
-  that the check after it passed, and once a month a maintainer confirms that the
-  workflow is enabled and its last scheduled run passed: GitHub disables scheduled
-  workflows in public repositories after 60 days without activity and mails a failure to
-  one user only.
-- Pinned exceptions live in `scripts/published-versions.json`, code-owned; retiring a
-  signing key pins the versions it signed in the same pull request.
+  that a check run after it lists the new version as proven, and once a month a
+  maintainer confirms that the workflow is enabled and its last scheduled run passed:
+  GitHub disables scheduled workflows in public repositories after 60 days without
+  activity and notifies one user of a failed run, who can be the compromised account. In
+  the worst case a finding is seen up to a month later.
+- Every version the check cannot prove is a security incident; dist-tags may point only
+  to proven versions.
+- Pinned exceptions live in `scripts/published-versions.json`, code-owned, and change only
+  with the agreement of all maintainers; retiring a signing key pins the versions it
+  signed in the same pull request.
+- The check fetches the repository itself from its fixed URL, so a maintainer's local
+  clone cannot change its result.
 - npm and GitHub responses are trusted as in the threat model; the Sigstore signature of
   the provenance is not verified.
 - The approval rule cannot tell a maintainer from a second account an attacker controls,
