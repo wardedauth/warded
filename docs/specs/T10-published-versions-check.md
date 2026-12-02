@@ -1,6 +1,6 @@
 # T10 — Check published versions against signed release tags on a schedule
 
-Status: draft (scope of issue #11)
+Status: accepted (2026-12-02, Simon Kraus: "Angenommen"; scope of issue #11)
 
 ## Goal
 
