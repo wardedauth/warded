@@ -7,13 +7,14 @@ const readPackage = () =>
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as Record<string, unknown>;
 
 describe("warded placeholder", () => {
-  // T8 AC-1: the package version is 0.0.2, and VERSION equals it
-  it("is version 0.0.2", () => {
-    expect(readPackage().version).toBe("0.0.2");
-    expect(VERSION).toBe("0.0.2");
+  // T12 AC-8: the package version is 0.0.3, and VERSION equals it
+  it("is version 0.0.3", () => {
+    expect(readPackage().version).toBe("0.0.3");
+    expect(VERSION).toBe("0.0.3");
   });
 
   // T8 AC-2: the placeholder content of 0.0.1 is unchanged apart from the version
+  // T12 AC-8: the package content is otherwise that of 0.0.2
   it("keeps the placeholder content of 0.0.1", () => {
     const pkg = readPackage();
     expect(Object.keys(core).toSorted()).toEqual(["VERSION", "status"]);
