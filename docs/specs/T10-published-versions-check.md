@@ -29,7 +29,8 @@ The check is a script, `scripts/check-published-versions.mjs`, run by the workfl
 `.github/workflows/published-versions.yml`. It uses Node.js built-ins and the tools the
 release scripts already need (`git`, `ssh-keygen`, `jq`); it adds no dependency and
 installs nothing. It also runs on a maintainer's machine, without a token, with the same
-result: it reads nothing from the clone it runs in except itself and its pins.
+result: from the clone it runs in it reads only itself, its pins, and
+`scripts/verify-release-tag.sh`.
 
 The check covers `@warded/core` only; the package name, the tag form `vV`, and the path
 `packages/warded/package.json` are fixed in the script. Packages added later to the scope
@@ -44,10 +45,12 @@ The check covers `@warded/core` only; the package name, the tag form `vV`, and t
 - **Repository:** the script creates its own empty temporary repository, fetches into it
   from the fixed URL `https://github.com/wardedauth/warded.git` with `--no-tags` and only
   the refspecs `+refs/tags/v*:refs/tags/v*` and `+refs/heads/main:refs/remotes/origin/main`,
-  and runs every git command there with `GIT_NO_REPLACE_OBJECTS=1` and without global or
-  system git configuration. The command line has no option to change the URL. No tree of a
-  tagged commit is ever written to disk: the tag check gets the tagged commit as a
-  detached `HEAD` without a checkout.
+  and runs every git command there, the tag check included, in an environment without
+  any inherited `GIT_*` variable, with `GIT_CONFIG_GLOBAL=/dev/null`,
+  `GIT_CONFIG_NOSYSTEM=1`, and `GIT_NO_REPLACE_OBJECTS=1`. The command line has no option
+  to change the URL. No tree of a tagged commit is ever written to disk: the tag check
+  gets the tagged commit as a detached `HEAD` without a checkout. Tag checks run one after
+  another, each setting `HEAD` right before it runs.
 - **GitHub REST API:** the workflow run attempt that the provenance names, and the review
   history (approvals) of that run, from `api.github.com`.
 
@@ -62,7 +65,10 @@ A version `V` in the registry's `versions` is **proven** when all of these hold:
 1. **Tag.** The release tag check `scripts/verify-release-tag.sh vV refs/remotes/origin/main`
    passes, unchanged, in the temporary repository with the tagged commit as `HEAD`: `vV`
    is an annotated tag on `main`, SSH-signed by a key in `.github/allowed_signers` as it
-   is on `main` now, and the package version at its commit is `V`.
+   is on `main` now, and the package version at its commit is `V`. The script checks once,
+   before any version, that `git`, `ssh-keygen`, and `jq` are present (if not, every
+   version is `could not check`); after that, any non-zero exit of the tag check makes the
+   version `not proven`, with the check's message as the reason.
 2. **Provenance.** The version's document names an attestations URL, and the attestation
    with predicate type `https://slsa.dev/provenance/v1` states:
    - the subject `pkg:npm/%40warded/core@V` with a `sha512` digest equal to the version's
@@ -109,7 +115,10 @@ decides.
 
 - The script writes one line per version, removed version, and dist-tag: the name, the
   result (`proven`, `pending`, `pinned`, `not proven`, `could not check`), and the
-  reason. In the workflow the same table goes to the job summary.
+  reason, which names the rule that failed (or, for a version that passes rules 1 and 2
+  only, the first rule not reached). In the workflow the same table goes to the job
+  summary. Names and reasons come from outside: the script escapes `|`, backticks, and
+  line breaks in every cell, so no value can add or change a row.
 - It exits 0 when every version is proven, pending, or pinned and every dist-tag passes;
   otherwise non-zero, and the run fails. GitHub's notification of the failed run is the
   report (decision 1); who receives it is limit L3.
@@ -129,7 +138,9 @@ decides.
   Node.js from `.nvmrc` without a cache; installs nothing; runs the script; GitHub-owned
   actions only, pinned to a commit SHA;
 - uses no `github.event` expression anywhere: the `workflow_run` trigger only starts a
-  check of everything.
+  check of everything;
+- passes the workflow token to the script step only, as `GH_TOKEN: ${{ github.token }}`
+  in its `env`; no other expression names a token.
 
 ## Permissions
 
@@ -150,11 +161,14 @@ stored.
 - A re-run of a release: the provenance names the attempt that published; that attempt
   must be the successful one. The review history is per run, not per attempt (limit L1).
 - A key retired from `.github/allowed_signers` makes the tag check fail for its old tags;
-  the pull request that retires it pins those versions as unproven, with the reason.
+  the pull request that retires it pins those versions as unproven, with the reason. A
+  key is retired only once every dist-tag points to a version signed by a remaining key
+  (otherwise a new release comes first).
 - A legitimate release whose publishing attempt failed after npm accepted the package, or
   a release run or review history that is no longer available: the version is not
   proven. After the maintainers have checked it, a pull request agreed by all of them pins
-  it as unproven, with the reason, as for retired keys.
+  it as unproven, with the reason, as for retired keys; a new release moves every dist-tag
+  off it before or with that pin.
 - GitHub disables scheduled workflows in a public repository after 60 days without
   activity. The monthly runbook step covers it.
 - Rate limits: the workflow uses its token; a local run without a token uses GitHub's
@@ -170,14 +184,17 @@ A broken or unknown entry in `scripts/published-versions.json` fails the run.
 ## Runbook and documents
 
 - `GOVERNANCE.md` (Releases): the scheduled check replaces the manual comparison.
-  - After every release, the approver confirms that a check run after it lists the new
-    version as `proven`, and starts the workflow again if none does yet.
+  - After every release, the approver confirms that a run of the workflow on `main`
+    (scheduled, after the release run, or started on `main`) after the release lists the
+    new version as `proven`, and starts the workflow on `main` again if none does yet.
   - Once a month, a maintainer confirms that the workflow is enabled and that its last
     scheduled run passed.
   - Every `not proven` result is a security incident (`SECURITY.md`). Only `could not
     check` from a source error followed by a passing run, and `pending` within the hour,
     are not.
-  - Pins change only through a pull request agreed by all maintainers.
+  - Pins change only through a pull request agreed by all maintainers. A signing key is
+    retired, and a version that cannot be proven is pinned, only once every dist-tag
+    points to a proven version.
 - Threat model (section 3): the residual risk names the scheduled check and its limits
   (L1, L2, L3).
 - `docs/quality/security-checklist.md` (section 13): the check's files join the release
@@ -227,7 +244,9 @@ package contents; opening issues or advisories automatically.
 - AC-2: A version whose tag is missing, lightweight, unsigned, signed by a key not in
   `allowed_signers` on `main`, not on `main`, or not equal to the package version is not
   proven; a tag that exists only in the clone the script runs in, and not at the source
-  URL, does not prove a version; no tagged tree is written to disk.
+  URL, does not prove a version, also with `GIT_DIR` or other `GIT_*` variables set by
+  the caller; no tagged tree is written to disk; a missing `ssh-keygen` or `jq` makes
+  every version `could not check`.
 - AC-3: A version without provenance (no attestations named, and none requested), or
   whose provenance has another predicate type, subject, digest, repository, workflow
   path, ref, source commit, or an invocation outside `wardedauth/warded`, is not proven.
@@ -247,15 +266,17 @@ package contents; opening issues or advisories automatically.
   malformed JSON, a missing field, a rate limit, a failing git command, or a broken pin
   file fails the run as `could not check`; none of them passes.
 - AC-9: The report lists every version, removed version, and dist-tag with result and
-  reason; the exit code is non-zero for any finding; no token appears in the output; a
-  token is sent only to `api.github.com`, with redirects refused, and none when no token
-  is set.
+  a reason naming the failing rule; a name or reason holding `|`, a backtick, or a line
+  break cannot add or change a row; the exit code is non-zero for any finding; no token
+  appears in the output; a token is sent only to `api.github.com`, with redirects
+  refused, and none when no token is set.
 - AC-10: The workflow has exactly the triggers `schedule`, `workflow_run` (workflow
   `release`, type `completed`), and `workflow_dispatch`; permissions `contents: read` and
   `actions: read` only; the repository guard; GitHub-owned actions pinned to a SHA;
   checkout of `ref: main` without persisted credentials; no `github.event` expression in
-  the file; no cache, no install, no expression inside a `run` block, and no secret other
-  than the workflow token.
+  the file; no cache, no install, no expression inside a `run` block; the script step's
+  `env` sets `GH_TOKEN: ${{ github.token }}`, and no other expression names a token or a
+  secret.
 - AC-11 (manual): `GOVERNANCE.md`, the threat model, the security checklist, and ADR 0012
   say what the sections above require.
 - AC-12 (manual): after the merge, a maintainer starts the workflow on `main`; it passes

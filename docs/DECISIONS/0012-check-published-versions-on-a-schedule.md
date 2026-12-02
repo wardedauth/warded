@@ -58,7 +58,7 @@ without a comment period, because the project is before its first beta
   activity and notifies one user of a failed run, who can be the compromised account. In
   the worst case a finding is seen up to a month later.
 - Every version the check cannot prove is a security incident; dist-tags may point only
-  to proven versions.
+  to proven versions, or to a version still pending right after its release.
 - Pinned exceptions live in `scripts/published-versions.json`, code-owned, and change only
   with the agreement of all maintainers; retiring a signing key pins the versions it
   signed in the same pull request.

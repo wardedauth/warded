@@ -22,14 +22,18 @@ reaches the network. The tag check runs `scripts/verify-release-tag.sh` unchange
 tagged commit set as a detached `HEAD`, never checked out. This slice covers the registry
 document, rules 1 and 2, the pins, removed versions, and dist-tags; until S2, rules 3
 and 4 are not wired, so no version can be proven yet, and S1 ships no command line.
+Every S1 test asserts the reported reason, which names the rule that failed, and one
+positive control passes rules 1 and 2 with the reason that the run is not checked yet;
+without that, a refusal test would pass with a rule missing.
 
 **S2.** Adds rules 3 and 4 (run attempt and review history through an injected `fetch`),
 the pending state, fail-closed handling for every source, the report, and the command
 line (fixed source URL, `fetch` with redirects refused, the token only for
 `api.github.com`, the job summary). The recorded data of `0.0.2` (package document,
 attestation, run attempt, review history) is the AC-1 fixture, with the tag check
-injected to report the recorded commit. No dependency is added; the tests join the
-existing `vitest run --dir scripts`.
+injected to report the recorded commit. Each refusal test for AC-2 to AC-5 starts from
+a fixture that is proven and changes one property. No dependency is added; the tests join
+the existing `vitest run --dir scripts`.
 
 **S3.** Adds the workflow and its invariant test, read with the YAML parser as
 `release-workflow.test.ts` does, and rewrites the runbook parts of `GOVERNANCE.md` and the
