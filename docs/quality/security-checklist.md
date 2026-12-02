@@ -307,6 +307,21 @@ return { success: true }                   // after a delete that may have been 
 - Does anything but the publish job get `id-token: write`, and does the publish job install or
   run anything beyond GitHub-owned actions pinned to a SHA and the checks?
 
+**Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
+`scripts/published-versions.json`)
+
+- Does every version on npm need all four proofs (signed tag on `main`, matching provenance,
+  successful release run attempt on the tag's commit, approval by someone other than the
+  attempt's triggering actor), and does a missing or unreadable one fail the run?
+- Are pinned exceptions bound to the registry's integrity or publish time, so a changed version
+  under a pinned name fails?
+- Are removed versions and dist-tags checked, not only the current `versions`, and may a
+  dist-tag point only to a proven version?
+- Does the check fetch tags and `main` from the fixed repository URL into its own temporary
+  repository, ignoring the clone it runs in, and never write a tagged tree to disk?
+- Does the workflow stay read-only (`contents: read`, `actions: read`), take nothing from the
+  triggering event, install nothing, and send its token only to `api.github.com`?
+
 **Required attack tests**
 
 - Tags that are lightweight, unsigned, signed with OpenPGP or X.509, signed by a key that only a
@@ -316,6 +331,10 @@ return { success: true }                   // after a delete that may have been 
   handover is refused.
 - An extra `v*` tag does not remove an entry from the release-change listing; a shallow clone
   makes it fail.
+- A version on npm without a valid tag, with provenance naming another repository, workflow,
+  ref, commit, or digest, with a failed or missing release run, or without a second person's
+  approval is reported; so are an unknown removed version, a dist-tag on an unproven version, and
+  a pinned version whose integrity changed. An unreadable source fails the check.
 
 ---
 
