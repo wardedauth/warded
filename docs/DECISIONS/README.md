@@ -16,3 +16,4 @@ New decisions go through the process for significant changes in [GOVERNANCE.md](
 | [0009](0009-npm-trusted-publisher.md) | Bind the npm trusted publisher to the protected environment | accepted |
 | [0010](0010-decide-significant-changes-by-phase.md) | Decide significant changes by project phase | accepted |
 | [0011](0011-code-own-the-build-configuration.md) | Code-own the build configuration | accepted |
+| [0012](0012-check-published-versions-on-a-schedule.md) | Check published versions against signed release tags on a schedule | accepted |
