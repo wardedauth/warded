@@ -120,7 +120,8 @@ that no single person or company can stall or capture it.
   rejected version number is never staged again: the next release uses the next patch
   version (version bump, signed tag, GitHub release). A re-run of a run that already
   staged its version fails at staging; the starter approves only the stage whose shasum
-  matches the summary of the attempt that staged it.- **Checking published versions.** The workflow
+  matches the summary of the attempt that staged it.
+- **Checking published versions.** The workflow
   [`.github/workflows/published-versions.yml`](.github/workflows/published-versions.yml)
   checks every version of `@warded/core` on npm daily, after every run of the release
   workflow, and on demand ([ADR 0012](docs/DECISIONS/0012-check-published-versions-on-a-schedule.md)).
