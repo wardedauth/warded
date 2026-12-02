@@ -80,6 +80,8 @@ without a comment period, because the project is before its first beta
   check still detects such a version.
 - npm cannot enforce who approves; the runbook does, and every staged version that does
   not match a release run is rejected and handled as a security incident.
+- The release run now ends before the npm approval, so a release stays in progress until
+  its staged version is approved and proven, or rejected; only then does the next start.
 - Open until the first staged release: whether the provenance stays attached after the
   approval, whether a staged version shows in the registry document before it, which
   publish time the registry records, and whether a rejected version number can be staged

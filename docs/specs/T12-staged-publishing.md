@@ -48,8 +48,11 @@ Not documented, and observed in the test release (AC-7): whether the provenance 
 attached to the version after the approval (O1); whether a staged version of an existing
 package appears in the registry's package document (`versions`, `time`, `dist-tags`)
 before its approval (O2); whether the publish time is the staging or the approval time
-(O3); whether a rejected version can be staged again (O4); what npmjs.com shows the approver
-(O5).
+(O3); what npmjs.com shows the approver (O4).
+
+Not documented and not observed, because the test release only approves (limit L4):
+whether a rejected version can be staged again, and whether a rejected stage leaves a key
+in the registry's `time`.
 
 ## Behaviour
 
@@ -66,10 +69,9 @@ before its approval (O2); whether the publish time is the staging or the approva
   --registry https://registry.npmjs.org/`, run from the artifact directory as today. The
   job never runs `npm publish` or `npm dist-tag`.
 - Before staging, the job writes to its job summary, for the npm approver: the version,
-  the dist-tag `latest`, and the tarball's SHA-1 shasum and SHA-512 integrity (in the form
-  npm shows, `sha512-` plus base64), computed from the checked tarball in the job. Nothing
-  from npm's output goes into the summary; the stage ID is in the step's log as npm prints
-  it.
+  the dist-tag `latest`, and the tarball's SHA-1 shasum (the hash a staged version shows,
+  F4), computed from the checked tarball in the job. Nothing from npm's output goes into the
+  summary; the stage ID is in the step's log as npm prints it.
 - No other job changes. The check and build jobs keep running without an OIDC token.
 
 ### npm settings
@@ -86,13 +88,20 @@ authentication and disallow tokens".
 
 Decision 2: the maintainer who started the release (signed the tag and published the
 GitHub release) approves the staged version on npm. The other maintainer approves the
-deployment in `npm-publish` as today. Before approving on npm, the starter checks:
+deployment in `npm-publish` as today. The starter approves on npmjs.com; an approval with
+`npm stage approve` needs an interactive `npm login`, which is logged out right after and
+followed by `npm token list`, as for any manual login (threat model, section 3). Before
+approving on npm, the starter checks:
 
 - exactly one staged version of `@warded/core` exists, and it is the version of the tag;
 - its dist-tag is `latest`, and it was staged by the trusted publisher, not by a person;
-- its shasum equals the SHA-1 shasum in the job summary of the release run, and that run
-  is the run of the tag the starter published, its publish job succeeded, and its
-  deployment was approved in `npm-publish` by the other maintainer;
+- the release run is identified on GitHub, not by its summary: it is a run of
+  `.github/workflows/release.yml` started by the `release` event of the GitHub release the
+  starter published; its head commit is the commit the starter signed; the tag `vX.Y.Z`
+  on GitHub still points to that commit (and to the same tag object the starter pushed);
+  its publish job succeeded; and the approval in `npm-publish` is on this run, by the other
+  maintainer, not on another run under the same tag name;
+- the staged version's shasum equals the SHA-1 shasum in that run's job summary;
 - the release checks that apply today (`GOVERNANCE.md`, Before approving) were done by the
   approver in `npm-publish`.
 
@@ -101,6 +110,12 @@ maintainers. A staged version that matches no release run is a security incident
 (`SECURITY.md`). Once a month, with the look at the published-versions check, a maintainer
 looks at the staged versions of `@warded/core` on npm and rejects any that does not belong
 to a release in progress.
+
+A release is in progress from its GitHub release until its staged version is approved and a
+published-versions run lists it as `proven`, or until its staged version is rejected. The
+next release starts only after that (`GOVERNANCE.md`, "Start one release at a time"): with
+staging, the release run ends before the npm approval, so the end of the run no longer ends
+the release.
 
 After the approval, the starter confirms that a run of the published-versions workflow on
 `main` after the approval lists the new version as `proven`, and starts the workflow on
@@ -122,8 +137,10 @@ staged or approved version, the check is revised by a new decision and a plan re
 
 - `GOVERNANCE.md` (Releases): the two-person rule with staging (one maintainer starts and
   approves on npm, the other approves in `npm-publish`); the starter's checks and rejection
-  above; the monthly look at staged versions; the confirmation of the published-versions run
-  by the starter; the trusted publisher's allowed action among the required settings.
+  above, with the approval on npmjs.com or by a CLI login that is logged out right after; the
+  end of a release in progress, before which no next release starts; the monthly look at
+  staged versions; the confirmation of the published-versions run by the starter; the
+  trusted publisher's allowed action among the required settings.
 - Threat model (section 3): the diagram ends with the staged version and the approval on
   npm; the trusted publisher setting allows staging only; the residual risk is rewritten
   (below); release invariant 3 says the publish job stages and never publishes.
@@ -149,8 +166,7 @@ runbook does (decision 2).
 
 ## Data
 
-None stored. The job summary shows version, dist-tag, shasum, and integrity of the
-tarball.
+None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the tarball.
 
 ## Edge cases
 
@@ -159,11 +175,20 @@ tarball.
   the summary of the successful attempt.
 - **Staging accepted, attempt failed.** If npm accepted the stage but the attempt failed
   (a network error on the response, a job cancelled after the upload), the starter rejects
-  the stage. A new attempt then stages again if npm allows it (O4); otherwise the release
+  the stage. A new attempt then stages again if npm allows it (L4); otherwise the release
   moves to the next patch version.
+- **Rejected stage in the registry.** If a rejected stage leaves a key in the registry's
+  `time` (L4), the published-versions check reports an unknown removed version and fails
+  until the version is pinned as removed, through the usual pull request agreed by all
+  maintainers (`GOVERNANCE.md`, Checking published versions).
 - **Attacker stages first.** A version staged by someone else under the version of a
   coming release makes the release's staging fail (F5). The stage matches no successful
   run; the starter rejects it, and it is a security incident.
+- **Recreated tag or release.** An admin account can delete the GitHub release, move or
+  recreate the tag under the same name, and publish a new release whose run stages its own
+  tarball with a matching summary. The starter's identification of the run (head commit
+  equal to the signed commit, the tag object unchanged on GitHub, the approval on that run)
+  refuses it; the shasum alone would not.
 - **Never approved.** A staged version that nobody approves stays staged (whether npm
   removes it after a time is not documented); nothing goes live and no dist-tag moves. The
   monthly look rejects it if its release was abandoned.
@@ -188,7 +213,7 @@ on anything it cannot prove.
 1. Keep both approvals: the deployment approval in `npm-publish` stays, the publish job
    only stages, and the trusted publisher allows staging only.
 2. The maintainer who started the release approves the staged version on npm.
-3. The published-versions check does not change now; the test release observes O1–O5, and
+3. The published-versions check does not change now; the test release observes O1–O4, and
    a failing check leads to a revision.
 4. The next real release, `0.0.3` with the placeholder content, is the test.
 5. This lands separately from, and before, the hardware-backed signing keys (issue #14).
@@ -204,6 +229,9 @@ on anything it cannot prove.
   outside the release path afterwards.
 - L3: Whether a direct `npm publish` through the trusted publisher is refused after the
   setting change rests on npm's documentation (F3); the test release does not try it.
+- L4: Whether a rejected version can be staged again, and whether a rejected stage leaves a
+  key in the registry's `time`, is neither documented nor observed: the test release only
+  approves. The edge cases above cover both outcomes.
 
 ## Out of scope
 
@@ -222,20 +250,19 @@ any workflow; packages other than `@warded/core`; prerelease tags.
 - AC-2: The npm version check in the publish job requires 11.15.0 or newer and fails the
   job for an older npm; a lower threshold is refused.
 - AC-3: Before staging, the publish job writes the version, the dist-tag, and the SHA-1
-  shasum and SHA-512 integrity of the checked tarball, computed in the job, to its job
-  summary; no output of npm reaches the summary, and the tag name reaches the step only
+  shasum of the checked tarball, computed in the job, to its job summary; no output of npm reaches the summary, and the tag name reaches the step only
   through `TAG`, quoted.
 - AC-4: The rest of `release.yml` is unchanged: every existing invariant of the release
   path still holds (`release-workflow.test.ts`).
 - AC-5 (manual): `GOVERNANCE.md`, the threat model, the security checklist, and ADR 0013 say
   what the sections Approval on npm, Documents, and the residual risk above require.
-- AC-6 (manual): after the merge of AC-1 to AC-5 and before the next release, a maintainer
+- AC-6 (manual): after the merge of AC-1 to AC-5 and before the release of AC-7, a maintainer
   restricts the trusted publisher of `@warded/core` to staging, with the agreement of all
   maintainers, and notes the date and what the settings page shows.
 - AC-7 (manual): the release `0.0.3` runs through staging: signed tag, GitHub release,
   approval in `npm-publish` by the other maintainer, a successful run that staged `0.0.3`.
   Before the npm approval, the maintainers record O2 (the registry's package document) and
-  O5 (what npmjs.com shows), and a published-versions run on `main` passes. The starter
+  O4 (what npmjs.com shows), and a published-versions run on `main` passes. The starter
   approves after the checks above; then `0.0.3` has provenance naming the release run
   attempt (O1), `latest` is `0.0.3`, the maintainers record O3, and a published-versions
   run on `main` lists `0.0.3` as `proven`. The observations are added to this spec; a
@@ -251,7 +278,7 @@ any workflow; packages other than `@warded/core`; prerelease tags.
 |---|---|
 | AC-1 | `scripts/test/release-workflow.test.ts` "keeps every invariant of the release path", "refuses npm publish in the publish job" |
 | AC-2 | `scripts/test/release-workflow.test.ts` "refuses an npm older than 11.15.0" |
-| AC-3 | `scripts/test/release-workflow.test.ts` "writes the tarball's hashes to the summary before staging" |
+| AC-3 | `scripts/test/release-workflow.test.ts` "writes the tarball's shasum to the summary before staging" |
 | AC-4 | `scripts/test/release-workflow.test.ts` (the existing tests) |
 | AC-5 | manual (Simon) |
 | AC-6 | manual (a maintainer, after the merge) |

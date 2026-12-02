@@ -309,8 +309,10 @@ return { success: true }                   // after a delete that may have been 
 - Does the publish job only stage (`npm stage publish`), never `npm publish` or `npm dist-tag`,
   and does the trusted publisher allow staging only, so a version goes live only after a
   maintainer's approval on npm with two-factor authentication?
-- Does everything the npm approver compares (version, dist-tag, shasum, integrity) come from
-  the checked tarball and the tag, never from npm's output?
+- Does everything the npm approver compares (version, dist-tag, shasum) come from the checked
+  tarball and the tag, never from npm's output? Does the approver identify the release run on
+  GitHub (release event, head commit equal to the signed commit, tag object unchanged, approval
+  in `npm-publish` on that run), not by its summary or tag name alone?
 
 **Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
 `scripts/published-versions.json`)
