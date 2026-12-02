@@ -320,8 +320,8 @@ return { success: true }                   // after a delete that may have been 
 - Does the check fetch tags and `main` from the fixed repository URL into its own temporary
   repository, ignoring the clone it runs in, and never write a tagged tree to disk?
 - Does the provenance bind each version to the repository's pinned IDs
-  (`repository_id`, `repository_owner_id`), not only to its name, so a repository deleted and
-  recreated under the same name fails?
+  (`repository_id`, `repository_owner_id`), not only to its name, so a run with the original
+  pins refuses a version from a repository deleted and recreated under the same name?
 - Does the workflow stay read-only (`contents: read`, `actions: read`), take nothing from the
   triggering event, install nothing, and send its token only to `api.github.com`?
 

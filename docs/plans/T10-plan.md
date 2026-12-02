@@ -39,14 +39,16 @@ S2 also carries revision 1 of the spec, this plan's revision, and the checklist 
 `main`, and adds the repository IDs to rule 2: the pins get the two IDs of
 `wardedauth/warded`, the pin reader requires them, and the provenance check compares
 `internalParameters.github.repository_id` and `repository_owner_id` with them as strings.
-The `0.0.2` fixture carries the real IDs; the AC-13 test changes one ID at a time, removes
-each, and turns each into a number. The S1 fixtures gain the IDs, so their asserted reasons
-stay the same.
+The `0.0.2` fixture carries the real IDs, and a test proves it against the committed
+`scripts/published-versions.json`, as the S1 test of the pinned versions reads that file,
+so a wrong pinned ID fails CI and not only the first scheduled run. The AC-13 test changes
+one ID at a time, removes each, and turns each into a number, in the provenance and in the
+pins. The S1 fixtures gain the IDs, so their asserted reasons stay the same.
 
 **S3.** Adds the workflow and its invariant test, read with the YAML parser as
 `release-workflow.test.ts` does, and rewrites the runbook parts of `GOVERNANCE.md` (pins
 include the repository IDs) and the residual risk in the threat model (the binding to the
-repository's IDs, L1–L3). Pins for `actions/checkout` and `actions/setup-node` are the ones
+repository's IDs, L1–L4). Pins for `actions/checkout` and `actions/setup-node` are the ones
 `release.yml` uses. AC-11 is checked by Simon in review;
 AC-12 is a maintainer's dispatch run after the merge.
 
