@@ -496,6 +496,8 @@ function mutate(from: string | RegExp, to: string): string {
 describe("release.yml", () => {
   // T5 AC-7: the workflow as committed keeps every invariant.
   // T9 AC-1: read with a YAML parser, as one clean document of plain YAML.
+  // T12 AC-1: the publish job as committed stages the checked tarball and never publishes.
+  // T12 AC-4: every other part of the release path keeps its invariants (the tests below).
   it("keeps every invariant of the release path", () => {
     expect(violations(workflow)).toEqual([]);
   });
