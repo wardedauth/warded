@@ -83,4 +83,4 @@ files, and changes to the wording of the warning boxes.
 | AC-2 | `scripts/test/readme-head.test.ts` "ships the lockup files unchanged" |
 | AC-3 | `scripts/test/readme-head.test.ts` "keeps the warning box right after the head" |
 | AC-4 | `scripts/test/readme-head.test.ts` "states the trademark sentence in the License section" |
-| AC-5 | `pnpm pack` of `packages/warded` (verify gate "pack" and a manual check of the tarball's README) |
+| AC-5 | `scripts/test/readme-head.test.ts` "packs the package README with the head" |
