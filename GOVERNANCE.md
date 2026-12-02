@@ -117,20 +117,22 @@ that no single person or company can stall or capture it.
   the maintainer who rejects records the stage's ID, who staged it, its version,
   dist-tag, shasum, and provenance, keeps its tarball (`npm stage download`), and tells
   the other maintainers. A stage matches a release run only if the trusted publisher
-  staged it, an attempt of that release's run, identified on GitHub as under
-  "Approving on npm", staged it, its shasum equals that attempt's summary, and, where
-  npm shows it, its stage ID equals the one in that attempt's log. If anything does not
-  match, the starter first rejects every staged version that matches no release run. The
-  release's own staged version is approved only after that, and only if it passes every
-  check above; otherwise it is rejected too. Every rejected stage is a security incident
-  ([SECURITY.md](SECURITY.md)), and the organization audit log is checked, except a
-  stage that matches its release's run and is rejected because its attempt failed after
-  npm accepted it (a network error on the response, a cancelled job), because of a wrong
-  dist-tag, or because its release was abandoned. A rejection ends the release, and a
-  rejected version number is never staged again: the next release uses the next patch
-  version (version bump, signed tag, GitHub release). A re-run of a run that already
-  staged its version fails at staging; the starter approves only the stage whose shasum
-  matches the summary of the attempt that staged it.
+  staged it from an attempt of that release's run, identified on GitHub as under
+  "Approving on npm" (its release event, signed head commit, unchanged tag object, and
+  the approval of the attempt in `npm-publish` by the other maintainer; the attempt need
+  not have concluded `success`), its shasum equals that attempt's summary, and, where
+  npm shows the stage ID and the attempt's log has it, the two are equal. If anything
+  does not match, the starter first rejects every staged version that matches no release
+  run. The release's own staged version is approved only after that, and only if it
+  passes every check above; otherwise it is rejected too. Every rejected stage is a
+  security incident ([SECURITY.md](SECURITY.md)), and the organization audit log is
+  checked, except a stage that matches its release's run and is rejected because its
+  attempt failed after npm accepted it (a network error on the response, a cancelled
+  job), because of a wrong dist-tag, or because its release was abandoned. A rejection
+  ends the release, and a rejected version number is never staged again: the next
+  release uses the next patch version (version bump, signed tag, GitHub release). A
+  re-run of a run that already staged its version fails at staging; the starter approves
+  only the stage whose shasum matches the summary of the attempt that staged it.
 - **Checking published versions.** The workflow
   [`.github/workflows/published-versions.yml`](.github/workflows/published-versions.yml)
   checks every version of `@warded/core` on npm daily, after every run of the release

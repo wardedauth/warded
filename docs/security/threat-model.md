@@ -111,12 +111,15 @@ maintainer who approves on npm (the trusted publisher):
   can deploy to it;
 - npm: the trusted publisher of `@warded/core` is `wardedauth/warded`, workflow
   `release.yml`, environment `npm-publish`, set only after the environment is
-  protected; its only allowed action is staging (publish and dist-tag are off), so npm
-  refuses a direct publish through it; no other trusted publisher exists for any
-  `@warded` package. A maintainer sets the allowed action right after the workflow that
-  stages is merged and before the next release; the maintainer who approves on npm and
-  the monthly look (`GOVERNANCE.md`, Releases) check it. Nothing in the repository can
-  read it: while publish is allowed, a changed workflow can publish directly.
+  protected; no other trusted publisher exists for any `@warded` package. Its only
+  allowed action is required to be staging (publish and dist-tag off), so that npm
+  refuses a direct publish through it. That holds only once a maintainer has set it,
+  right after the workflow that stages is merged and before the next release; the date
+  and what the settings page shows are recorded in the staged publishing spec
+  ([`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md), AC-6).
+  The maintainer who approves on npm and the monthly look (`GOVERNANCE.md`, Releases)
+  check it. Nothing in the repository can read it: while publish is allowed, a changed
+  workflow can publish directly.
 
 Remaining risk: a repository admin can change the GitHub settings, and one compromised
 admin account can still run a changed workflow and stage a version without a signing key
