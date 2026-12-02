@@ -65,9 +65,9 @@ starter's approval or own abandonment ends; the monthly look sends that notice. 
 release rejects its waiting deployment or cancels its run and rejects its stage as under
 "Rejecting on npm", and the message that ends it gives the reason. The rejection is not an
 incident only if the stage matches its release's run, no check that was done failed, and the
-audit log shows no unagreed change; every stage from the run of a release staged after its
-end is an incident. The monthly look rejects every stage that does not match the run of a
-release in progress.
+audit log shows no unagreed change; every stage from the run of a release staged after that
+run was cancelled and completed is an incident. The monthly look rejects every stage that
+does not match the run of a release in progress.
 
 ## Decision
 
@@ -86,9 +86,9 @@ without a comment period, because the project is before its first beta
   completed before rejecting any stage, does the checks on npm that need no approval
   themselves, and reads unagreed changes from the audit log (settings) and the history on
   `main` (release files), as before an approval.
-- A release that is never approved now ends at the latest about 17 days after its GitHub
-  release, plus up to a month until the next monthly look if nobody sends the notice
-  earlier.
+- Another maintainer can end a release that is never approved about 17 days after its
+  GitHub release, or up to a month later if nobody sends the notice before the next monthly
+  look.
 - The rule for incidents gets stricter: a check failure found on the way to abandoning a
   release is an incident, as it is on the way to approving one.
 - Revisit when the project has more than two maintainers (a quorum may then be wanted to

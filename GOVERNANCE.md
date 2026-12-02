@@ -114,7 +114,8 @@ that no single person or company can stall or capture it.
     staging step;
   - the Sigstore signing certificate of its provenance, as npm shows it, names that
     attempt, `.github/workflows/release.yml`, and the signed commit;
-  - the checks under "Before approving" were done by the approver in `npm-publish`.
+  - the checks under "Before approving" were done by the approver in `npm-publish`;
+  - the release was not ended as abandoned (see "Ending an abandoned release").
 
   The starter approves one version at a time, never several at once.
 - **Rejecting on npm.** A rejection removes a stage for good, so before every rejection
@@ -150,9 +151,10 @@ that no single person or company can stall or capture it.
   - Notice: when the 14 days have passed, a maintainer other than the starter tells the
     starter and all maintainers which release and version it is, and that it will be
     ended no earlier than 3 days later; the first such notice starts the 3 days. Until
-    then only the starter ends the release, by approving its staged version after every
-    check under "Approving on npm" or by abandoning it; an answer alone does not stop the
-    3 days.
+    then only the starter ends the release as approved or abandoned, by approving its
+    staged version after every check under "Approving on npm" or by abandoning it; a
+    failed check still rejects the deployment in `npm-publish` or the stage as above. An
+    answer alone does not stop the 3 days.
   - Ending: the maintainer who ends the release first cancels its run if it has not
     completed (cancelling also stops a deployment waiting in `npm-publish`) and waits
     until GitHub shows the run completed; that moment is the cutoff for stages from the
@@ -163,11 +165,13 @@ that no single person or company can stall or capture it.
     as an incident. The release ends when its staged version is rejected or, if the run
     staged none, at the cutoff. They then tell all maintainers the reason, the run they
     cancelled, and the record of each rejected stage. A staged version approved on npm
-    before it is rejected ends the release as approved, not as abandoned.
+    before it is rejected ends the release as approved, not as abandoned; a stage from
+    the run that is staged after the cutoff is never approved.
   - Incidents: rejecting the staged version of an abandoned release is not a security
     incident only if the stage matches the run of its release; no check under "Before
     approving" or "Approving on npm" failed, in the results of the maintainer who ends
-    the release or as another maintainer reported it, other than a failed attempt or a
+    the release or as another maintainer reported it (a check they cannot do, for
+    missing input or access, counts as failed), other than a failed attempt or a
     wrong dist-tag, which keep their exemption under "Rejecting on npm"; and since the
     GitHub release the organization audit log shows no change to the required settings,
     and the history on `main` no change to `.github/allowed_signers`, `release.yml`, or
