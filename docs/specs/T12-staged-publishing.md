@@ -146,7 +146,9 @@ staged or approved version, the check is revised by a new decision and a plan re
 - `GOVERNANCE.md` (Releases): the two-person rule with staging (one maintainer starts and
   approves on npm, the other approves in `npm-publish`); the starter's checks and rejection
   above, with the approval on npmjs.com or by a CLI login that is logged out right after; the
-  end of a release in progress, before which no next release starts; the monthly look at
+  end of a release in progress, before which no next release starts; a rejection ends the
+  release and its version number is never staged again; the removed-version finding for a
+  stage the maintainers rejected themselves is pinned without an incident; the monthly look at
   staged versions; the confirmation of the published-versions run by the starter; the
   trusted publisher's allowed action among the required settings.
 - Threat model (section 3): the diagram ends with the staged version and the approval on
