@@ -315,6 +315,24 @@ describe("check-published-versions", () => {
     expect(readFileSync(log, "utf8")).toMatch(/-c http\.followRedirects=false fetch /);
   });
 
+  // T10 AC-2: a tag check that cannot start (no bash) makes the version could not check
+  it("cannot check a version when the tag check cannot start", async () => {
+    const repo = newSource();
+    release(repo, "2.3.0");
+    const bin = mkdtempSync(join(work, "bin-"));
+    for (const tool of ["git", "ssh-keygen", "jq"]) {
+      symlinkSync(execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim(), join(bin, tool));
+    }
+    vi.stubEnv("PATH", bin);
+    const { fetch } = recorded({ [REGISTRY]: registry({ "2.3.0": {} }) });
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch, pins: noPins });
+    expect(ok).toBe(false);
+    expect(rowOf(rows, "version", "2.3.0")).toMatchObject({
+      result: "could not check",
+      reason: expect.stringMatching(/^rule 1 \(tag\): could not run bash: /),
+    });
+  });
+
   // T10 AC-3: no provenance, another predicate type, subject, digest, repository, workflow path, ref, source commit, or invocation
   it("refuses a version whose provenance does not match", async () => {
     const repo = newSource();
