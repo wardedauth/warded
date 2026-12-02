@@ -89,11 +89,12 @@ that no single person or company can stall or capture it.
   now). Any other result fails the run.
   - After every release, the approver confirms that a run of the workflow on `main`
     after the release (scheduled, after the release run, or started on `main`) lists the
-    new version as `proven`, and starts the workflow on `main` again if none does yet.
+    new version as `proven` in its job summary, and starts the workflow on `main` again if
+    none does yet.
   - Once a month, a maintainer confirms that the workflow is enabled (GitHub disables
-    scheduled workflows after 60 days without activity) and that its last scheduled run
-    passed. GitHub notifies only one user of a failed run, and that user can be the
-    account under attack.
+    scheduled workflows after 60 days without activity) and that in its last scheduled run
+    the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one
+    user of a failed run, and that user can be the account under attack.
   - Every `not proven` result is a security incident ([SECURITY.md](SECURITY.md)), and so
     is every `could not check`, except one from a source error followed by a passing run.
     `pending` within the hour is not.
@@ -103,13 +104,15 @@ that no single person or company can stall or capture it.
     request agreed by all maintainers. A version that cannot be proven, such as one whose
     release run is no longer available, is pinned with the reason only after the
     maintainers have checked it, and only once every dist-tag points to a proven version.
-  - If this repository is renamed, transferred, or recreated, every check fails until a
-    pull request agreed by all maintainers changes the repository name in the script or
-    the pinned IDs (and, for a new repository ID, the workflow's guard, which names it)
-    and pins every earlier version with the reason; the check then fails
-    on the dist-tags until a new release moves them, and that pull request says so. A
-    recreated repository is accepted only once the maintainers have ruled out that an
-    attacker recreated it.
+  - If this repository is renamed or transferred, it keeps its ID, and every check fails
+    until a pull request agreed by all maintainers changes the repository name in the
+    script (and, after a transfer, the pinned owner ID) and pins every earlier version
+    with the reason. A recreated repository has a new ID, so the workflow's guard, which
+    names the pinned ID, skips the job there and nothing fails: maintainers who recreate
+    the repository change the pinned IDs and the guard in one such pull request, and
+    accept the new repository only once they have ruled out that an attacker recreated
+    it. In both cases the check then fails on the dist-tags until a new release moves
+    them, and that pull request says so.
 - **Signing keys.** Only SSH signatures count. A key is added by a pull request to
   `.github/allowed_signers` with a code owner's approval; keys added from now on are
   hardware-backed (`sk-ssh-ed25519`, [ADR 0008](docs/DECISIONS/0008-signed-tags-and-approved-releases.md)).

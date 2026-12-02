@@ -143,8 +143,10 @@ job summary, and the script sends the token only to `api.github.com`. Its limits
 - L4: the pinned IDs are read from the clone the check runs in. In a repository an
   attacker recreated, the workflow, the script, and its pins come from the attacker's
   `main` (as in L2), so the ID binding holds only in a run from a clone made before the
-  recreation, such as a maintainer's machine. The audit log remains the check for a
-  deleted repository.
+  recreation, such as a maintainer's machine, or from the original repository if it was
+  only renamed. Even with the workflow unchanged, its guard names the pinned repository
+  ID, so in a recreated repository the job is skipped and fails nothing. The audit log
+  remains the check for a deleted repository.
 
 Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` reads
 `release.yml` and covers 2 and 3; the first release shows the whole path):
@@ -166,7 +168,8 @@ Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` 
    whatever the trigger, nothing taken from the triggering event, nothing installed, and
    no expression naming the token except in the script step's env; the GitHub-owned
    checkout and setup-node use it by default to download. Its job is guarded by the
-   pinned repository ID, so a rename or a transfer makes it fail, not skip
+   pinned repository ID, so a rename or a transfer makes it fail, not skip; a recreated
+   repository skips it until the guard names its new ID (L4)
    (`published-versions-workflow.test.ts`). A version
    without all four proofs or a matching pin fails it (`check-published-versions.test.ts`).
 
