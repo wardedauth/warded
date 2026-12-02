@@ -1,14 +1,17 @@
 // Checks every version of @warded/core on npm against the release path
-// (docs/specs/T10-published-versions-check.md). checkPublishedVersions takes its
-// sources as parameters: the repository URL to fetch tags and main from, a
-// fetch for the registry, and the pins of scripts/published-versions.json. It
-// returns one row per version, removed version, and dist-tag, and ok only when
-// every row passes. Rules 1 (tag) and 2 (provenance) are wired; until rules 3
-// (run) and 4 (approval) are, no version is proven.
+// (docs/specs/T10-published-versions-check.md): a version is proven by its
+// signed tag on main (rule 1), its provenance (rule 2), its release run attempt
+// (rule 3), and a second person's approval (rule 4). checkPublishedVersions
+// takes its sources as parameters: the repository URL to fetch tags and main
+// from, a fetch for the registry and the GitHub API, and the pins of
+// scripts/published-versions.json. It returns one row per version, removed
+// version, and dist-tag, and ok only when every row passes. Run as a command,
+// it checks against the fixed sources, prints the rows as a table (also to the
+// job summary), and exits non-zero for any finding.
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, mkdtempSync, rmSync } from "node:fs";
+import { accessSync, appendFileSync, constants, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NAME = "@warded/core";
@@ -18,7 +21,13 @@ export const REGISTRY_URL = "https://registry.npmjs.org/@warded%2fcore";
 const attestationsUrl = (v) => `https://registry.npmjs.org/-/npm/v1/attestations/@warded%2fcore@${v}`;
 const SLSA = "https://slsa.dev/provenance/v1";
 const MAIN = "refs/remotes/origin/main";
-const TAG_CHECK = join(dirname(fileURLToPath(import.meta.url)), "verify-release-tag.sh");
+const SELF = fileURLToPath(import.meta.url);
+const TAG_CHECK = join(dirname(SELF), "verify-release-tag.sh");
+const PINS = join(dirname(SELF), "published-versions.json");
+const GITHUB_API = "https://api.github.com";
+const RUNS = `${GITHUB_API}/repos/wardedauth/warded/actions/runs`;
+const RELEASE_WORKFLOW = ".github/workflows/release.yml";
+const HOUR = 60 * 60 * 1000;
 const PASSING = new Set(["proven", "pending", "pinned"]);
 
 // A source that cannot be read: the row is "could not check", never a pass.
@@ -26,14 +35,18 @@ class SourceError extends Error {}
 
 const isObject = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 const isText = (x) => typeof x === "string" && x !== "";
+const isString = (x) => typeof x === "string";
+const isId = (x) => Number.isSafeInteger(x) && x > 0;
 
-async function getJson(fetch, url) {
+// The JSON body at url; with absent, undefined for a 404 instead of a source error.
+async function getJson(fetch, url, { absent = false } = {}) {
   let response;
   try {
     response = await fetch(url, { redirect: "error", headers: { accept: "application/json" } });
   } catch (error) {
     throw new SourceError(`could not read ${url}: ${error.message}`);
   }
+  if (absent && response.status === 404) return undefined;
   if (!response.ok) throw new SourceError(`could not read ${url}: HTTP ${response.status}`);
   try {
     return await response.json();
@@ -47,7 +60,17 @@ function readPins(pins) {
   const entries = (list, keys) =>
     Array.isArray(list) &&
     list.every((e) => isObject(e) && Object.keys(e).toSorted().join() === keys && Object.values(e).every(isText));
-  if (!isObject(pins) || Object.keys(pins).toSorted().join() !== "removed,unproven") return "unknown or missing keys";
+  if (!isObject(pins) || Object.keys(pins).toSorted().join() !== "removed,repository,unproven") {
+    return "unknown or missing keys";
+  }
+  const { repository } = pins;
+  if (
+    !isObject(repository) ||
+    Object.keys(repository).toSorted().join() !== "id,ownerId" ||
+    !Object.values(repository).every((id) => typeof id === "string" && /^[0-9]+$/.test(id))
+  ) {
+    return "a broken repository entry";
+  }
   if (!entries(pins.unproven, "integrity,reason,version") || !entries(pins.removed, "time,version")) {
     return "a broken entry";
   }
@@ -64,7 +87,7 @@ function gitEnv() {
   return { ...env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_NO_REPLACE_OBJECTS: "1" };
 }
 
-function run(command, args, cwd) {
+function exec(command, args, cwd) {
   const r = spawnSync(command, args, { cwd, env: gitEnv(), encoding: "utf8" });
   if (r.error || r.status === null) throw new SourceError(`could not run ${command}: ${r.error?.message ?? r.signal}`);
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
@@ -91,7 +114,7 @@ function fetchRepository(dir, url) {
     ["-C", dir, "-c", "http.followRedirects=false", "fetch", "-q", "--no-tags", url, "+refs/tags/v*:refs/tags/v*", `+refs/heads/main:${MAIN}`],
   ];
   for (const args of steps) {
-    const r = run("git", args, dir);
+    const r = exec("git", args, dir);
     if (!r.ok) throw new SourceError(`could not fetch the repository: ${r.err.split("\n").at(-1)}`);
   }
 }
@@ -100,24 +123,26 @@ function fetchRepository(dir, url) {
 function checkTag(dir, version) {
   const tag = `v${version}`;
   const head = (...args) => {
-    if (!run("git", args, dir).ok) throw new SourceError(`could not set HEAD for ${tag}`);
+    if (!exec("git", args, dir).ok) throw new SourceError(`could not set HEAD for ${tag}`);
   };
   head("symbolic-ref", "HEAD", "refs/heads/unset");
-  const commit = run("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`], dir);
+  const commit = exec("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`], dir);
   if (commit.ok) head("update-ref", "--no-deref", "HEAD", commit.out);
-  const r = run("bash", ["--noprofile", "--norc", TAG_CHECK, tag, MAIN], dir);
+  const r = exec("bash", ["--noprofile", "--norc", TAG_CHECK, tag, MAIN], dir);
   if (!r.ok) return { reason: (r.err.split("\n").at(-1) ?? "").replace(/^release tag check: /, "") || "failed" };
   return { commit: commit.out };
 }
 
-// Rule 2: the SLSA provenance npm recorded for the version.
-async function checkProvenance(fetch, version, dist, commit) {
-  if (!isObject(dist.attestations)) return "no provenance";
-  if (dist.attestations.url !== attestationsUrl(version)) return "the attestations URL is not the registry's";
+// Rule 2: the SLSA provenance npm recorded for the version. Returns the run attempt it names, or a reason.
+async function checkProvenance(fetch, version, dist, commit, ids) {
+  if (!isObject(dist.attestations)) return { reason: "no provenance" };
+  if (dist.attestations.url !== attestationsUrl(version)) return { reason: "the attestations URL is not the registry's" };
   const body = await getJson(fetch, attestationsUrl(version));
   if (!isObject(body) || !Array.isArray(body.attestations)) throw new SourceError("malformed attestations");
   const slsa = body.attestations.filter((a) => isObject(a) && a.predicateType === SLSA);
-  if (slsa.length !== 1) return `${slsa.length === 0 ? "no" : "more than one"} attestation with predicate type ${SLSA}`;
+  if (slsa.length !== 1) {
+    return { reason: `${slsa.length === 0 ? "no" : "more than one"} attestation with predicate type ${SLSA}` };
+  }
   const envelope = slsa[0].bundle?.dsseEnvelope;
   if (envelope?.payloadType !== "application/vnd.in-toto+json" || !isText(envelope.payload)) {
     throw new SourceError("malformed attestation envelope");
@@ -144,27 +169,74 @@ async function checkProvenance(fetch, version, dist, commit) {
   const workflow = build?.externalParameters?.workflow;
   const [repository, path, ref] = ["repository", "path", "ref"].map((k) => text(workflow?.[k], `workflow ${k}`));
   const invocation = text(s?.predicate?.runDetails?.metadata?.invocationId, "invocationId");
+  const github = build?.internalParameters?.github;
+  const [repositoryId, ownerId] = ["repository_id", "repository_owner_id"].map((k) => text(github?.[k], k));
+  const run = /^https:\/\/github\.com\/wardedauth\/warded\/actions\/runs\/([1-9][0-9]*)\/attempts\/([1-9][0-9]*)$/.exec(invocation);
   const integrity = /^sha512-([A-Za-z0-9+/]+={0,2})$/.exec(text(dist.integrity, "dist.integrity"));
-  if (text(s?.predicateType, "predicateType") !== SLSA) return `no attestation with predicate type ${SLSA}`;
-  const subject = `pkg:npm/%40warded/core@${version}`;
-  if (subjects.length !== 1 || subjects[0]?.name !== subject) return `the subject is not ${subject}`;
-  const digest = text(subjects[0].digest?.sha512, "subject digest");
-  if (!integrity || digest !== Buffer.from(integrity[1], "base64").toString("hex")) {
-    return "the subject's sha512 digest is not dist.integrity";
-  }
-  if (repository !== REPOSITORY) return `the workflow repository is not ${REPOSITORY}`;
-  if (path !== ".github/workflows/release.yml") return "the workflow path is not .github/workflows/release.yml";
-  if (ref !== `refs/tags/${tag}`) return `the workflow ref is not refs/tags/${tag}`;
-  if (deps.length !== 1 || deps[0]?.uri !== `git+${REPOSITORY}@refs/tags/${tag}` || deps[0].digest?.gitCommit !== commit) {
-    return `the source commit is not the commit of ${tag}`;
-  }
-  if (!/^https:\/\/github\.com\/wardedauth\/warded\/actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*$/.test(invocation)) {
-    return "the invocation is not a run attempt of wardedauth/warded";
-  }
-  return null;
+  const mismatch = (() => {
+    if (text(s?.predicateType, "predicateType") !== SLSA) return `no attestation with predicate type ${SLSA}`;
+    const subject = `pkg:npm/%40warded/core@${version}`;
+    if (subjects.length !== 1 || subjects[0]?.name !== subject) return `the subject is not ${subject}`;
+    const digest = text(subjects[0].digest?.sha512, "subject digest");
+    if (!integrity || digest !== Buffer.from(integrity[1], "base64").toString("hex")) {
+      return "the subject's sha512 digest is not dist.integrity";
+    }
+    if (repository !== REPOSITORY) return `the workflow repository is not ${REPOSITORY}`;
+    if (path !== RELEASE_WORKFLOW) return `the workflow path is not ${RELEASE_WORKFLOW}`;
+    if (ref !== `refs/tags/${tag}`) return `the workflow ref is not refs/tags/${tag}`;
+    if (deps.length !== 1 || deps[0]?.uri !== `git+${REPOSITORY}@refs/tags/${tag}` || deps[0].digest?.gitCommit !== commit) {
+      return `the source commit is not the commit of ${tag}`;
+    }
+    if (!run) return "the invocation is not a run attempt of wardedauth/warded";
+    if (repositoryId !== ids.id) return "the repository ID is not the pinned one";
+    if (ownerId !== ids.ownerId) return "the owner ID is not the pinned one";
+    return null;
+  })();
+  return mismatch ? { reason: mismatch } : { run: Number(run[1]), attempt: Number(run[2]) };
 }
 
-export async function checkPublishedVersions({ repositoryUrl, fetch, pins }) {
+// Reads the value at a dotted path; a missing one, or one of another type, is a source error.
+function field(record, path, ok, what) {
+  const value = path.split(".").reduce((x, k) => (isObject(x) ? x[k] : undefined), record);
+  if (!ok(value)) throw new SourceError(`${what} has no ${path}`);
+  return value;
+}
+
+// Rule 3: GitHub's record of the run attempt the provenance names. Returns its status and triggering actor, or a reason.
+async function checkRun(fetch, { run, attempt }, tag, commit, ids) {
+  const record = await getJson(fetch, `${RUNS}/${run}/attempts/${attempt}`, { absent: true });
+  if (record === undefined) return { reason: "the run attempt does not exist" };
+  const get = (path, ok = isString) => field(record, path, ok, "the run attempt");
+  const [id, number, repositoryId, ownerId] = ["id", "run_attempt", "repository.id", "repository.owner.id"].map((p) => get(p, isId));
+  const [name, path, event, head, status] = ["repository.full_name", "path", "event", "head_sha", "status"].map((p) => get(p));
+  const actor = get("triggering_actor.id", isId);
+  if (id !== run || number !== attempt) return { reason: "the record is not the run attempt the provenance names" };
+  if (name !== "wardedauth/warded") return { reason: "the run's repository is not wardedauth/warded" };
+  if (String(repositoryId) !== ids.id) return { reason: "the run's repository ID is not the pinned one" };
+  if (String(ownerId) !== ids.ownerId) return { reason: "the run's owner ID is not the pinned one" };
+  if (path !== RELEASE_WORKFLOW) return { reason: `the run's workflow path is not ${RELEASE_WORKFLOW}` };
+  if (event !== "release") return { reason: "the run's event is not release" };
+  if (head !== commit) return { reason: `the run's head commit is not the commit of ${tag}` };
+  if (status === "completed" && record.conclusion !== "success") {
+    return { reason: `the run attempt concluded ${record.conclusion}` };
+  }
+  return { status, actor };
+}
+
+// Rule 4: the login of a user other than the triggering actor who approved npm-publish in the run, or undefined.
+async function findApprover(fetch, run, actor) {
+  const history = await getJson(fetch, `${RUNS}/${run}/approvals`);
+  if (!Array.isArray(history)) throw new SourceError("the review history is not a list");
+  const reviews = history.map((review) => {
+    const get = (path, ok = isString) => field(review, path, ok, "a review");
+    const [state, login, user] = [get("state"), get("user.login"), get("user.id", isId)];
+    const names = get("environments", Array.isArray).map((e) => field(e, "name", isString, "a review's environment"));
+    return { approved: state === "approved" && names.includes("npm-publish") && user !== actor, login };
+  });
+  return reviews.find((r) => r.approved)?.login;
+}
+
+export async function checkPublishedVersions({ repositoryUrl, fetch, pins, now = Date.now(), tagCheck = checkTag }) {
   const broken = readPins(pins);
   if (broken) return fail("pins", "scripts/published-versions.json", broken);
   let doc;
@@ -205,12 +277,27 @@ export async function checkPublishedVersions({ repositoryUrl, fetch, pins }) {
       if (missing) throw new SourceError(`missing tool: ${missing}`);
       if (!isObject(entry?.dist)) throw new SourceError("the version has no dist");
       fetched ??= (fetchRepository(dir, repositoryUrl), true);
-      const tag = checkTag(dir, version);
-      if (tag.reason) return { result: "not proven", reason: `${rule}: ${tag.reason}` };
+      const tag = tagCheck(dir, version);
+      const refused = (reason) => ({ result: "not proven", reason: `${rule}: ${reason}` });
+      if (tag.reason) return refused(tag.reason);
       rule = "rule 2 (provenance)";
-      const provenance = await checkProvenance(fetch, version, entry.dist, tag.commit);
-      if (provenance) return { result: "not proven", reason: `${rule}: ${provenance}` };
-      return { result: "not proven", reason: "rule 3 (run): not checked yet" };
+      const provenance = await checkProvenance(fetch, version, entry.dist, tag.commit, pins.repository);
+      if (provenance.reason) return refused(provenance.reason);
+      rule = "rule 3 (run)";
+      const run = await checkRun(fetch, provenance, `v${version}`, tag.commit, pins.repository);
+      if (run.reason) return refused(run.reason);
+      rule = "rule 4 (approval)";
+      const approver = await findApprover(fetch, provenance.run, run.actor);
+      if (approver === undefined) return refused("no approval for npm-publish by a user other than the triggering actor");
+      if (run.status !== "completed") {
+        rule = "rule 3 (run)";
+        const published = isString(doc.time[version]) ? Date.parse(doc.time[version]) : Number.NaN;
+        if (Number.isNaN(published)) throw new SourceError(`the registry has no publish time for ${version}`);
+        if (now - published >= HOUR) return refused(`the run attempt is ${run.status} an hour after the publish`);
+        return { result: "pending", reason: `${rule}: the run attempt is ${run.status}, published less than an hour ago` };
+      }
+      const which = `run ${provenance.run} attempt ${provenance.attempt}`;
+      return { result: "proven", reason: `proven: ${which}, approved for npm-publish by ${approver}` };
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
       return { result: "could not check", reason: `${rule}: ${error.message}` };
@@ -249,4 +336,54 @@ export async function checkPublishedVersions({ repositoryUrl, fetch, pins }) {
 
 function fail(kind, name, reason) {
   return { ok: false, rows: [{ kind, name, result: "could not check", reason }] };
+}
+
+// A fetch that refuses redirects and sends the token, if any, only to the GitHub API.
+export function sourceFetch(fetch, token) {
+  return (url, init = {}) => {
+    const headers = new Headers(init.headers);
+    headers.delete("authorization");
+    if (token && new URL(url).origin === GITHUB_API) headers.set("authorization", `Bearer ${token}`);
+    return fetch(url, { ...init, headers, redirect: "error" });
+  };
+}
+
+// Names and reasons come from outside: escaped, no value can add or change a row of the Markdown table.
+const cell = (value) => String(value).replace(/[\\|`<>]/g, "\\$&").replace(/[\p{Cc}\u2028\u2029]+/gu, " ");
+
+export function formatReport(rows) {
+  const lines = rows.map((r) => `| ${[r.kind, r.name, r.result, r.reason].map(cell).join(" | ")} |`);
+  return `${["| Kind | Name | Result | Reason |", "|---|---|---|---|", ...lines].join("\n")}\n`;
+}
+
+// The command line: no option, so nothing changes the sources. Returns the exit code.
+export async function main({ argv = [], env, fetch, write, pinsPath = PINS }) {
+  if (argv.length > 0) {
+    write("usage: node scripts/check-published-versions.mjs (no options)\n");
+    return 2;
+  }
+  let pins;
+  try {
+    pins = JSON.parse(readFileSync(pinsPath, "utf8"));
+  } catch {
+    pins = undefined;
+  }
+  const token = env.GH_TOKEN || env.GITHUB_TOKEN || undefined;
+  const result =
+    pins === undefined
+      ? fail("pins", "scripts/published-versions.json", "not readable as JSON")
+      : await checkPublishedVersions({ repositoryUrl: SOURCE_URL, fetch: sourceFetch(fetch, token), pins });
+  const table = formatReport(result.rows);
+  write(table);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `## Published versions of ${NAME}\n\n${table}`);
+  return result.ok ? 0 : 1;
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === SELF) {
+  process.exitCode = await main({
+    argv: process.argv.slice(2),
+    env: process.env,
+    fetch: globalThis.fetch,
+    write: (text) => process.stdout.write(text),
+  });
 }

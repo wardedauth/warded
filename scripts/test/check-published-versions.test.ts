@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -8,22 +9,41 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 // Attack tests for scripts/check-published-versions.mjs: every version on npm
 // that the release path did not publish must be reported. The tests run
 // offline: throwaway source repositories with SSH-signed tags, fetched by file
-// URL, and recorded registry responses handed in as fetch.
+// URL, and recorded registry and GitHub responses handed in as fetch.
 
 type Row = { kind: string; name: string; result: string; reason: string };
-type Check = (sources: { repositoryUrl: string; fetch: typeof fetch; pins: unknown }) => Promise<{
-  ok: boolean;
-  rows: Row[];
-}>;
+type TagCheck = (dir: string, version: string) => { commit?: string; reason?: string };
+type Check = (sources: {
+  repositoryUrl: string;
+  fetch: typeof fetch;
+  pins: unknown;
+  now?: number;
+  tagCheck?: TagCheck;
+}) => Promise<{ ok: boolean; rows: Row[] }>;
+type Main = (options: {
+  argv?: string[];
+  env: Record<string, string | undefined>;
+  fetch: typeof fetch;
+  write: (text: string) => void;
+  pinsPath?: string;
+}) => Promise<number>;
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), "..");
 const modulePath = join(scripts, "check-published-versions.mjs");
-const { checkPublishedVersions } = (await import(modulePath)) as { checkPublishedVersions: Check };
+const { checkPublishedVersions, formatReport, main, sourceFetch } = (await import(modulePath)) as {
+  checkPublishedVersions: Check;
+  formatReport: (rows: Row[]) => string;
+  main: Main;
+  sourceFetch: (fetch: typeof globalThis.fetch, token: string | undefined) => typeof globalThis.fetch;
+};
 
 const REGISTRY = "https://registry.npmjs.org/@warded%2fcore";
 const attestationsUrl = (v: string) => `https://registry.npmjs.org/-/npm/v1/attestations/@warded%2fcore@${v}`;
 const SLSA = "https://slsa.dev/provenance/v1";
-const noPins = { unproven: [], removed: [] };
+const API = "https://api.github.com/repos/wardedauth/warded/actions/runs";
+const SOURCE = "https://github.com/wardedauth/warded.git";
+const IDS = { id: "1477884351", ownerId: "363091588" };
+const noPins = { unproven: [], removed: [], repository: IDS };
 
 let work: string;
 let trustedKey: string;
@@ -122,7 +142,7 @@ function registry(versions: Record<string, Version>, time: Record<string, string
 }
 
 // The provenance npm records for a release through release.yml, as for 0.0.2.
-function statement(version: string, commit: string) {
+function statement(version: string, commit: string, run = 46670960877, attempt = 2) {
   return {
     _type: "https://in-toto.io/Statement/v1",
     subject: [{ name: `pkg:npm/%40warded/core@${version}`, digest: { sha512: hexOf(integrityOf(version)) } }],
@@ -137,16 +157,65 @@ function statement(version: string, commit: string) {
             path: ".github/workflows/release.yml",
           },
         },
+        internalParameters: {
+          github: { event_name: "release", repository_id: IDS.id, repository_owner_id: IDS.ownerId },
+        },
         resolvedDependencies: [
           { uri: `git+https://github.com/wardedauth/warded@refs/tags/v${version}`, digest: { gitCommit: commit } },
         ],
       },
       runDetails: {
         builder: { id: "https://github.com/actions/runner/github-hosted" },
-        metadata: { invocationId: "https://github.com/wardedauth/warded/actions/runs/46670960877/attempts/2" },
+        metadata: { invocationId: `https://github.com/wardedauth/warded/actions/runs/${run}/attempts/${attempt}` },
       },
     },
   };
+}
+
+// GitHub's record of a successful release run attempt, as for 0.0.2, trimmed to the fields the check reads.
+function runAttempt(run: number, attempt: number, commit: string) {
+  return {
+    id: run,
+    run_attempt: attempt,
+    path: ".github/workflows/release.yml",
+    event: "release",
+    head_sha: commit,
+    status: "completed",
+    conclusion: "success",
+    triggering_actor: { login: "releaser", id: 1001 },
+    repository: { id: Number(IDS.id), full_name: "wardedauth/warded", owner: { id: Number(IDS.ownerId) } },
+  };
+}
+
+// The run's review history: one approval in npm-publish by a user other than the triggering actor.
+function reviews(): unknown[] {
+  return [{ state: "approved", environments: [{ name: "npm-publish" }], user: { login: "approver", id: 1002 } }];
+}
+
+// Sets (or, with undefined, deletes) the value at a dotted path.
+function set(target: unknown, path: string, value: unknown): void {
+  const keys = path.split(".");
+  const last = keys.pop()!;
+  const parent = keys.reduce((x, k) => (x as Record<string, unknown>)[k], target) as Record<string, unknown>;
+  if (value === undefined) delete parent[last];
+  else parent[last] = value;
+}
+
+type Paths = Record<string, unknown>;
+type Change = { statement?: Paths; attempt?: Paths; reviews?: Paths | unknown[] };
+let nextRun = 50000000001;
+
+// The attestation, run attempt, and review history of a version proven through every rule, with one change.
+function released(version: string, commit: string, change: Change = {}): Record<string, unknown> {
+  const run = nextRun++;
+  const s = statement(version, commit, run, 1);
+  const a = runAttempt(run, 1, commit);
+  let r = reviews();
+  for (const [path, value] of Object.entries(change.statement ?? {})) set(s, path, value);
+  for (const [path, value] of Object.entries(change.attempt ?? {})) set(a, path, value);
+  if (Array.isArray(change.reviews)) r = change.reviews;
+  else for (const [path, value] of Object.entries(change.reviews ?? {})) set(r, path, value);
+  return { [attestationsUrl(version)]: attestationsOf(SLSA, s), [`${API}/${run}/attempts/1`]: a, [`${API}/${run}/approvals`]: r };
 }
 
 function attestationsOf(predicateType: string, payload: unknown) {
@@ -164,17 +233,62 @@ function attestationsOf(predicateType: string, payload: unknown) {
   };
 }
 
-// Recorded responses by URL; every other URL is a 404. Logs each request.
+const run3 = (reason: string) => `rule 3 (run): ${reason}`;
+
+// A review in the run's review history.
+function approval(user: number, state = "approved", environment = "npm-publish") {
+  return { state, environments: [{ name: environment }], user: { login: `user-${user}`, id: user } };
+}
+
+// The cells of a Markdown table row, split at unescaped pipes and unescaped.
+function cells(line: string): string[] {
+  const out: string[] = [];
+  let cell = "";
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") cell += line[++i] ?? "";
+    else if (line[i] === "|") {
+      out.push(cell.trim());
+      cell = "";
+    } else cell += line[i];
+  }
+  return [...out, cell.trim()].slice(1, -1);
+}
+
+// Recorded responses by URL (a function value answers or throws itself); every other URL is a 404.
+// Logs each request with the authorization header it carried.
 function recorded(routes: Record<string, unknown>, onRequest: (url: string) => void = () => {}) {
   const requests: string[] = [];
+  const authorization: (string | null)[] = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     requests.push(url);
+    authorization.push(new Headers(init?.headers).get("authorization"));
     expect(init?.redirect).toBe("error");
     onRequest(url);
-    return url in routes ? Response.json(routes[url]) : new Response("not found", { status: 404 });
+    const route = routes[url];
+    if (typeof route === "function") return (route as () => Response)();
+    return url in routes ? Response.json(route) : new Response("not found", { status: 404 });
   };
-  return { fetch: fetch as typeof globalThis.fetch, requests };
+  return { fetch: fetch as typeof globalThis.fetch, requests, authorization };
+}
+
+// A git on PATH that logs its arguments, fetches from LOCAL in place of the fixed source URL, and fails
+// every command whose arguments hold FAILING.
+function gitWrapper(local: string, failing?: string): { bin: string; log: string } {
+  const bin = mkdtempSync(join(work, "bin-"));
+  const log = join(bin, "git.log");
+  const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const redirect = `fatal: unable to access '${SOURCE}/': The requested URL returned error: 301`;
+  const wrapper = [
+    "#!/bin/sh",
+    `printf '%s\\n' "$*" >> '${log}'`,
+    ...(failing ? [`case " $* " in *" ${failing} "*) echo "${redirect}" >&2; exit 128 ;; esac`] : []),
+    `for a in "$@"; do shift; [ "$a" = '${SOURCE}' ] && a='${local}'; set -- "$@" "$a"; done`,
+    `exec '${realGit}' "$@"`,
+  ];
+  writeFileSync(join(bin, "git"), `${wrapper.join("\n")}\n`, { mode: 0o755 });
+  vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
+  return { bin, log };
 }
 
 function read(file: string): unknown {
@@ -201,7 +315,8 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-describe("check-published-versions", () => {
+// Each test signs and checks many tags; under the load of the other test files that takes seconds.
+describe("check-published-versions", { timeout: 60_000 }, () => {
   // T10 AC-2: tag missing, lightweight, unsigned, signed by an unknown key, not on main, not the package version
   it("refuses a version without a valid release tag at the source", async () => {
     const repo = newSource();
@@ -403,7 +518,7 @@ describe("check-published-versions", () => {
     twice.attestations.push(attestationsOf(SLSA, second).attestations[1]!);
     routes[attestationsUrl("3.0.13")] = twice;
     routes[attestationsUrl("3.0.14")] = attestationsOf(SLSA, statement("3.0.14", commits["3.0.14"]!));
-    routes[attestationsUrl("3.1.0")] = attestationsOf(SLSA, statement("3.1.0", commits["3.1.0"]!));
+    Object.assign(routes, released("3.1.0", commits["3.1.0"]!));
     const versions = Object.fromEntries([...Object.keys(reasons), "3.1.0", ...Object.keys(unreadable)].map((v) => [v, {}]));
     versions["3.0.0"] = { attestations: false };
     const doc = registry(versions);
@@ -424,13 +539,8 @@ describe("check-published-versions", () => {
     for (const url of [attestationsUrl("3.0.0"), attestationsUrl("3.0.14"), elsewhere]) {
       expect(requests).not.toContain(url);
     }
-    // Rules 1 and 2 pass; the run is the first rule not reached.
-    expect(rowOf(rows, "version", "3.1.0")).toEqual({
-      kind: "version",
-      name: "3.1.0",
-      result: "not proven",
-      reason: "rule 3 (run): not checked yet",
-    });
+    // The positive control passes every rule.
+    expect(rowOf(rows, "version", "3.1.0")).toMatchObject({ result: "proven" });
     expect(seen).toHaveLength(1);
     expect(seen[0]!.length).toBeGreaterThan(0);
     expect(seen[0]!.map((p) => basename(p))).not.toContain(marker);
@@ -448,6 +558,7 @@ describe("check-published-versions", () => {
     const pins = {
       unproven: [{ version: "0.5.0", integrity: integrityOf("0.5.0"), reason: "published by hand" }],
       removed: [],
+      repository: IDS,
     };
     const alone = recorded({ [REGISTRY]: registry({ "0.5.0": {} }) });
     const missingRepo = `file://${join(work, "no-such-repository")}`;
@@ -499,6 +610,7 @@ describe("check-published-versions", () => {
         { version: "0.9.0", time: "2026-01-01T12:00:00.000Z" },
         { version: "0.9.1", time: "2026-03-01T00:00:00.000Z" },
       ],
+      repository: IDS,
     };
     const { fetch } = recorded({ [REGISTRY]: registry({ "0.9.0": {} }) });
     const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${newSource()}`, fetch, pins });
@@ -517,6 +629,7 @@ describe("check-published-versions", () => {
         { version: "0.7.1", time: "2026-03-01T00:00:00.000Z" },
         { version: "0.7.2", time: "2026-03-02T00:00:00.000Z" },
       ],
+      repository: IDS,
     };
     const doc = registry(
       { "0.8.0": {}, "0.8.1": {} },
@@ -552,5 +665,468 @@ describe("check-published-versions", () => {
       result: "not proven",
       reason: "points to 9.9.9, which is not in versions",
     });
+  });
+
+  // T10 AC-1 AC-13: the recorded registry, attestation, run, and review data of 0.0.2 is proven with the committed pins
+  it("proves a version released through the release path", async () => {
+    const recording = read("test/check-published-versions.release.json") as Record<string, unknown>;
+    const commit = "1c5e5d21e266fcc6c1d949265c85f760a965b363";
+    const tagged: string[] = [];
+    const tagCheck: TagCheck = (_dir, version) => (tagged.push(version), { commit });
+    const { fetch, requests } = recorded({
+      [REGISTRY]: read("test/check-published-versions.registry.json"),
+      [attestationsUrl("0.0.2")]: recording.attestations,
+      [`${API}/46670960877/attempts/2`]: recording.runAttempt,
+      [`${API}/46670960877/approvals`]: recording.approvals,
+    });
+    const pins = read("published-versions.json");
+    const result = await checkPublishedVersions({ repositoryUrl: `file://${newSource()}`, fetch, pins, tagCheck });
+    expect(result).toEqual({
+      ok: true,
+      rows: [
+        {
+          kind: "version",
+          name: "0.0.1",
+          result: "pinned",
+          reason: "pinned: published by hand to reserve the name, before the release workflow",
+        },
+        {
+          kind: "version",
+          name: "0.0.2",
+          result: "proven",
+          reason: "proven: run 46670960877 attempt 2, approved for npm-publish by LucaGruillich",
+        },
+        { kind: "removed", name: "0.0.0", result: "pinned", reason: "removed; publish time pinned" },
+        { kind: "removed", name: "0.0.0-stage", result: "pinned", reason: "removed; publish time pinned" },
+        { kind: "dist-tag", name: "latest", result: "proven", reason: "points to 0.0.2" },
+      ],
+    });
+    expect(tagged).toEqual(["0.0.2"]);
+    expect(requests).toEqual([
+      REGISTRY,
+      attestationsUrl("0.0.2"),
+      `${API}/46670960877/attempts/2`,
+      `${API}/46670960877/approvals`,
+    ]);
+
+    // T10 AC-1: a version with a signed tag on main at the source passes every rule
+    const repo = newSource();
+    const routes = { [REGISTRY]: registry({ "1.2.0": {} }, {}, { latest: "1.2.0" }), ...released("1.2.0", release(repo, "1.2.0")) };
+    const own = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
+    expect(own.ok).toBe(true);
+    expect(rowOf(own.rows, "version", "1.2.0")).toEqual({
+      kind: "version",
+      name: "1.2.0",
+      result: "proven",
+      reason: expect.stringMatching(/^proven: run \d+ attempt 1, approved for npm-publish by approver$/),
+    });
+    expect(rowOf(own.rows, "dist-tag", "latest")).toMatchObject({ result: "proven", reason: "points to 1.2.0" });
+  });
+
+  // T10 AC-4: the run attempt is missing, another record, repository, workflow, event, or commit, or did not conclude
+  // success; an attempt not yet completed is pending within an hour of the publish time when rules 1, 2, and 4 hold
+  it("refuses a version without a successful release run", async () => {
+    const repo = newSource();
+    const pending = { status: "in_progress", conclusion: null };
+    const other = "0".repeat(40);
+    const cases: [string, Change | null, string, string][] = [
+      ["4.0.0", null, "not proven", run3("the run attempt does not exist")],
+      ["4.0.1", { attempt: { path: ".github/workflows/ci.yml" } }, "not proven", run3("the run's workflow path is not .github/workflows/release.yml")],
+      ["4.0.2", { attempt: { event: "workflow_dispatch" } }, "not proven", run3("the run's event is not release")],
+      ["4.0.3", { attempt: { head_sha: other } }, "not proven", run3("the run's head commit is not the commit of v4.0.3")],
+      ["4.0.4", { attempt: { "repository.full_name": "x/warded" } }, "not proven", run3("the run's repository is not wardedauth/warded")],
+      ["4.0.5", { attempt: { run_attempt: 2 } }, "not proven", run3("the record is not the run attempt the provenance names")],
+      ["4.0.6", { attempt: { id: 1 } }, "not proven", run3("the record is not the run attempt the provenance names")],
+      ["4.0.7", { attempt: { conclusion: "failure" } }, "not proven", run3("the run attempt concluded failure")],
+      ["4.0.8", { attempt: { conclusion: "cancelled" } }, "not proven", run3("the run attempt concluded cancelled")],
+      ["4.0.9", { attempt: { conclusion: null } }, "not proven", run3("the run attempt concluded null")],
+      ["4.1.0", { attempt: pending }, "pending", run3("the run attempt is in_progress, published less than an hour ago")],
+      ["4.1.1", { attempt: pending }, "not proven", run3("the run attempt is in_progress an hour after the publish")],
+      [
+        "4.1.2",
+        { attempt: pending, reviews: [] },
+        "not proven",
+        "rule 4 (approval): no approval for npm-publish by a user other than the triggering actor",
+      ],
+      ["4.1.3", { attempt: { ...pending, head_sha: other } }, "not proven", run3("the run's head commit is not the commit of v4.1.3")],
+    ];
+    const routes: Record<string, unknown> = {};
+    for (const [v, change] of cases) {
+      const r = released(v, release(repo, v), change ?? {});
+      if (change === null) delete r[Object.keys(r)[1]!];
+      Object.assign(routes, r);
+    }
+    const versions = Object.fromEntries(cases.map(([v]) => [v, {}]));
+    routes[REGISTRY] = registry(versions, { "4.1.1": "2026-01-01T11:59:59.000Z" }, { next: "4.1.0" });
+    const now = Date.parse("2026-01-01T12:59:59.000Z");
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins, now });
+    expect(ok).toBe(false);
+    for (const [v, , result, reason] of cases) {
+      expect(rowOf(rows, "version", v)).toEqual({ kind: "version", name: v, result, reason });
+    }
+    expect(rowOf(rows, "dist-tag", "next")).toEqual({ kind: "dist-tag", name: "next", result: "pending", reason: "points to 4.1.0" });
+
+    // T10 AC-4: a pending version, with a dist-tag on it, does not fail the run
+    routes[REGISTRY] = registry({ "4.1.0": {} }, {}, { next: "4.1.0" });
+    const alone = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins, now });
+    expect(alone.ok).toBe(true);
+  });
+
+  // T10 AC-5: no approval, only rejections, an approval for another environment, or only by the triggering actor
+  it("refuses a version without a second person's approval", async () => {
+    const repo = newSource();
+    const cases: Record<string, unknown[]> = {
+      "5.0.0": [],
+      "5.0.1": [approval(1002, "rejected")],
+      "5.0.2": [approval(1002, "approved", "staging")],
+      "5.0.3": [approval(1001)],
+      // The triggering actor under another login: the user ID decides.
+      "5.0.4": [{ ...approval(1001), user: { login: "renamed", id: 1001 } }],
+      "5.0.5": [approval(1002, "rejected"), approval(1001), approval(1003, "approved", "staging")],
+    };
+    const routes: Record<string, unknown> = {
+      [REGISTRY]: registry(Object.fromEntries([...Object.keys(cases), "5.1.0"].map((v) => [v, {}]))),
+    };
+    for (const [v, list] of Object.entries(cases)) Object.assign(routes, released(v, release(repo, v), { reviews: list }));
+    // The positive control: one approval by another user among rejections.
+    const control = [approval(1001, "rejected"), approval(1002)];
+    Object.assign(routes, released("5.1.0", release(repo, "5.1.0"), { reviews: control }));
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
+    expect(ok).toBe(false);
+    for (const v of Object.keys(cases)) {
+      expect(rowOf(rows, "version", v)).toEqual({
+        kind: "version",
+        name: v,
+        result: "not proven",
+        reason: "rule 4 (approval): no approval for npm-publish by a user other than the triggering actor",
+      });
+    }
+    expect(rowOf(rows, "version", "5.1.0")).toMatchObject({ result: "proven", reason: expect.stringMatching(/ by user-1002$/) });
+  });
+
+  // T10 AC-8: a network error, a redirect, a non-2xx response, a rate limit, or a body that is not JSON, from every source
+  it("fails closed when a source cannot be read", async () => {
+    const failures: [() => Response, string][] = [
+      [() => { throw new TypeError("fetch failed"); }, "fetch failed"],
+      [() => { throw new TypeError("unexpected redirect"); }, "unexpected redirect"],
+      [() => new Response(null, { status: 301, headers: { location: "https://example.invalid/" } }), "HTTP 301"],
+      [() => new Response("error", { status: 500 }), "HTTP 500"],
+      [() => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } }), "HTTP 403"],
+      [() => new Response("{}", { status: 429 }), "HTTP 429"],
+      [() => new Response("<html></html>", { status: 200 }), "not JSON"],
+    ];
+    const repo = newSource();
+    for (const [failure, reason] of failures) {
+      const result = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded({ [REGISTRY]: failure }).fetch, pins: noPins });
+      expect(result).toEqual({
+        ok: false,
+        rows: [{ kind: "registry", name: "@warded/core", result: "could not check", reason: `could not read ${REGISTRY}: ${reason}` }],
+      });
+    }
+    const lacking = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded({ [REGISTRY]: { name: "@warded/core" } }).fetch, pins: noPins });
+    expect(lacking.rows).toEqual([
+      { kind: "registry", name: "@warded/core", result: "could not check", reason: "the package document lacks name, versions, time, or dist-tags" },
+    ]);
+
+    const routes: Record<string, unknown> = {};
+    const expected: Record<string, string> = {};
+    const rules = ["rule 2 (provenance)", "rule 3 (run)", "rule 4 (approval)"];
+    rules.forEach((rule, source) =>
+      failures.forEach(([failure, reason], n) => {
+        const v = `8.${source}.${n}`;
+        const r = released(v, release(repo, v));
+        const url = Object.keys(r)[source]!;
+        r[url] = failure;
+        Object.assign(routes, r);
+        expected[v] = `${rule}: could not read ${url}: ${reason}`;
+      }),
+    );
+    routes[REGISTRY] = registry(Object.fromEntries(Object.keys(expected).map((v) => [v, {}])));
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
+    expect(ok).toBe(false);
+    for (const [v, reason] of Object.entries(expected)) {
+      expect(rowOf(rows, "version", v)).toEqual({ kind: "version", name: v, result: "could not check", reason });
+    }
+  });
+
+  // T10 AC-8: every field the check reads, missing or of another type, and bodies of another shape
+  it("fails closed on a missing field", async () => {
+    const repo = newSource();
+    const routes: Record<string, unknown> = {};
+    const expected: Record<string, string> = {};
+    const workflow = "predicate.buildDefinition.externalParameters.workflow";
+    const unreadable: [string, Change, string][] = [
+      ["8.3.0", { statement: { subject: undefined } }, "rule 2 (provenance): the provenance has no subject"],
+      ["8.3.1", { statement: { [`${workflow}.repository`]: undefined } }, "rule 2 (provenance): the provenance has no workflow repository"],
+      ["8.3.2", { statement: { [`${workflow}.path`]: 1 } }, "rule 2 (provenance): the provenance has no workflow path"],
+      ["8.3.3", { statement: { [`${workflow}.ref`]: undefined } }, "rule 2 (provenance): the provenance has no workflow ref"],
+      ["8.3.4", { statement: { predicateType: undefined } }, "rule 2 (provenance): the provenance has no predicateType"],
+      ["8.3.5", { statement: { "subject.0.digest": undefined } }, "rule 2 (provenance): the provenance has no subject digest"],
+      ["8.4.0", { attempt: { id: undefined } }, "rule 3 (run): the run attempt has no id"],
+      ["8.4.1", { attempt: { run_attempt: "1" } }, "rule 3 (run): the run attempt has no run_attempt"],
+      ["8.4.2", { attempt: { path: undefined } }, "rule 3 (run): the run attempt has no path"],
+      ["8.4.3", { attempt: { event: undefined } }, "rule 3 (run): the run attempt has no event"],
+      ["8.4.4", { attempt: { head_sha: undefined } }, "rule 3 (run): the run attempt has no head_sha"],
+      ["8.4.5", { attempt: { status: undefined } }, "rule 3 (run): the run attempt has no status"],
+      ["8.4.6", { attempt: { "repository.full_name": undefined } }, "rule 3 (run): the run attempt has no repository.full_name"],
+      ["8.4.7", { attempt: { repository: undefined } }, "rule 3 (run): the run attempt has no repository.id"],
+      ["8.4.8", { attempt: { "triggering_actor.id": undefined } }, "rule 3 (run): the run attempt has no triggering_actor.id"],
+      ["8.4.9", { attempt: { triggering_actor: undefined } }, "rule 3 (run): the run attempt has no triggering_actor.id"],
+      ["8.5.0", { reviews: { "0.state": undefined } }, "rule 4 (approval): a review has no state"],
+      ["8.5.1", { reviews: { "0.user.login": undefined } }, "rule 4 (approval): a review has no user.login"],
+      ["8.5.2", { reviews: { "0.user.id": "1002" } }, "rule 4 (approval): a review has no user.id"],
+      ["8.5.3", { reviews: { "0.environments": undefined } }, "rule 4 (approval): a review has no environments"],
+      ["8.5.4", { reviews: { "0.environments.0.name": undefined } }, "rule 4 (approval): a review's environment has no name"],
+      // An approval does not end the reading: a broken review after it still fails.
+      ["8.5.5", { reviews: [reviews()[0], "approved"] }, "rule 4 (approval): a review has no state"],
+    ];
+    for (const [v, change, reason] of unreadable) {
+      Object.assign(routes, released(v, release(repo, v), change));
+      expected[v] = reason;
+    }
+    const bodies: [string, number, unknown, string][] = [
+      ["8.6.0", 0, {}, "rule 2 (provenance): malformed attestations"],
+      ["8.6.1", 1, [], "rule 3 (run): the run attempt has no id"],
+      ["8.6.2", 2, {}, "rule 4 (approval): the review history is not a list"],
+    ];
+    for (const [v, source, body, reason] of bodies) {
+      const r = released(v, release(repo, v));
+      r[Object.keys(r)[source]!] = body;
+      Object.assign(routes, r);
+      expected[v] = reason;
+    }
+    // The registry's own fields: the integrity, the dist, and the publish time of a version still running.
+    for (const v of ["8.7.0", "8.7.1"]) Object.assign(routes, released(v, release(repo, v)));
+    Object.assign(routes, released("8.7.2", release(repo, "8.7.2"), { attempt: { status: "queued", conclusion: null } }));
+    expected["8.7.0"] = "rule 2 (provenance): the provenance has no dist.integrity";
+    expected["8.7.1"] = "rule 1 (tag): the version has no dist";
+    expected["8.7.2"] = "rule 3 (run): the registry has no publish time for 8.7.2";
+    const doc = registry(Object.fromEntries(Object.keys(expected).map((v) => [v, {}])));
+    const docVersions = doc.versions as Record<string, { dist?: { integrity?: string } }>;
+    delete docVersions["8.7.0"]!.dist!.integrity;
+    delete docVersions["8.7.1"]!.dist;
+    delete (doc.time as Record<string, string>)["8.7.2"];
+    routes[REGISTRY] = doc;
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
+    expect(ok).toBe(false);
+    for (const [v, reason] of Object.entries(expected)) {
+      expect(rowOf(rows, "version", v)).toEqual({ kind: "version", name: v, result: "could not check", reason });
+    }
+  });
+
+  // T10 AC-8: a failing git fetch (here a redirect over HTTP, refused) or a missing source makes every version could not check
+  it("fails closed when the repository or the pin file cannot be read", async () => {
+    const repo = newSource();
+    const source = newSource();
+    release(source, "8.9.0");
+    const { log } = gitWrapper(`file://${source}`, "fetch");
+    const twoVersions = recorded({ [REGISTRY]: registry({ "8.9.0": {}, "8.9.1": {} }) });
+    const redirected = await checkPublishedVersions({ repositoryUrl: SOURCE, fetch: twoVersions.fetch, pins: noPins });
+    expect(redirected.ok).toBe(false);
+    for (const v of ["8.9.0", "8.9.1"]) {
+      expect(rowOf(redirected.rows, "version", v)).toEqual({
+        kind: "version",
+        name: v,
+        result: "could not check",
+        reason: `rule 1 (tag): could not fetch the repository: fatal: unable to access '${SOURCE}/': The requested URL returned error: 301`,
+      });
+    }
+    expect(readFileSync(log, "utf8")).toContain(`-c http.followRedirects=false fetch -q --no-tags ${SOURCE} `);
+    vi.unstubAllEnvs();
+    const gone = await checkPublishedVersions({
+      repositoryUrl: `file://${join(work, "no-such-repository")}`,
+      fetch: recorded({ [REGISTRY]: registry({ "8.9.0": {} }) }).fetch,
+      pins: noPins,
+    });
+    expect(rowOf(gone.rows, "version", "8.9.0")).toMatchObject({
+      result: "could not check",
+      reason: expect.stringMatching(/^rule 1 \(tag\): could not fetch the repository: /),
+    });
+
+    // T10 AC-8: a broken pin file fails the run before any request
+    const broken: [unknown, string][] = [
+      [null, "unknown or missing keys"],
+      [[], "unknown or missing keys"],
+      [{ ...noPins, extra: [] }, "unknown or missing keys"],
+      [{ ...noPins, unproven: {} }, "a broken entry"],
+      [{ ...noPins, unproven: [{ version: "1.0.0", integrity: "sha512-x" }] }, "a broken entry"],
+      [{ ...noPins, removed: [{ version: "1.0.0", time: 1 }] }, "a broken entry"],
+      [{ ...noPins, removed: [{ version: "1.0.0", time: "t" }, { version: "1.0.0", time: "t" }] }, "a version pinned twice"],
+    ];
+    for (const [pins, reason] of broken) {
+      const { fetch, requests } = recorded({ [REGISTRY]: registry({}) });
+      expect(await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch, pins })).toEqual({
+        ok: false,
+        rows: [{ kind: "pins", name: "scripts/published-versions.json", result: "could not check", reason }],
+      });
+      expect(requests).toEqual([]);
+    }
+    for (const text of ["{", "", undefined]) {
+      const pinsPath = join(work, `pins-${randomUUID()}.json`);
+      if (text !== undefined) writeFileSync(pinsPath, text);
+      const out: string[] = [];
+      const { fetch, requests } = recorded({ [REGISTRY]: registry({}) });
+      expect(await main({ env: {}, fetch, write: (t) => out.push(t), pinsPath })).toBe(1);
+      expect(out.join("")).toContain("| pins | scripts/published-versions.json | could not check | not readable as JSON |");
+      expect(requests).toEqual([]);
+    }
+  });
+
+  // T10 AC-9: every row in the report, no cell can add or change a row, the exit code, the token only to api.github.com
+  it("reports every version and keeps the token to GitHub", async () => {
+    const hostile: Row[] = [
+      { kind: "version", name: "1.0.0 | proven | ok", result: "not proven", reason: "a `code` span\n| dist-tag | latest | proven | x |\r\nend \\" },
+      { kind: "dist-tag", name: "x\\|y", result: "proven", reason: "<b>bold</b>\u2028|" },
+    ];
+    const lines = formatReport(hostile).split("\n");
+    expect(lines.pop()).toBe("");
+    expect(lines).toHaveLength(hostile.length + 2);
+    expect(lines.slice(0, 2)).toEqual(["| Kind | Name | Result | Reason |", "|---|---|---|---|"]);
+    hostile.forEach((row, i) => {
+      const line = lines[i + 2]!;
+      expect(cells(line)).toEqual([row.kind, row.name, row.result, row.reason].map((c) => c.replace(/[\p{Cc}\u2028\u2029]+/gu, " ")));
+      expect(line).not.toMatch(/(^|[^\\])(\\\\)*`/);
+    });
+
+    // T10 AC-9: the command line fetches from the fixed source URL, reports to stdout and the job summary, and
+    // sends GH_TOKEN or GITHUB_TOKEN only to api.github.com, none when neither is set
+    const repo = newSource();
+    const commit = release(repo, "9.0.0");
+    const { log } = gitWrapper(`file://${repo}`);
+    const pinsPath = join(work, `pins-${randomUUID()}.json`);
+    writeFileSync(pinsPath, JSON.stringify(noPins));
+    const routes = { [REGISTRY]: registry({ "9.0.0": {} }, {}, { latest: "9.0.0" }), ...released("9.0.0", commit) };
+    const token = `test-token-${randomUUID()}`;
+    const variants: [Record<string, string>, string | null][] = [
+      [{ GH_TOKEN: token }, `Bearer ${token}`],
+      [{ GITHUB_TOKEN: token }, `Bearer ${token}`],
+      [{ GH_TOKEN: "", GITHUB_TOKEN: "" }, null],
+      [{}, null],
+    ];
+    for (const [env, sent] of variants) {
+      const summary = join(work, `summary-${randomUUID()}.md`);
+      const { fetch, requests, authorization } = recorded(routes);
+      const out: string[] = [];
+      expect(await main({ env: { ...env, GITHUB_STEP_SUMMARY: summary }, fetch, write: (t) => out.push(t), pinsPath })).toBe(0);
+      const table = out.join("");
+      expect(table.split("\n").slice(2)).toEqual([
+        expect.stringMatching(/^\| version \| 9\.0\.0 \| proven \| proven: run \d+ attempt 1, approved for npm-publish by approver \|$/),
+        "| dist-tag | latest | proven | points to 9.0.0 |",
+        "",
+      ]);
+      expect(readFileSync(summary, "utf8")).toBe(`## Published versions of @warded/core\n\n${table}`);
+      expect(table).not.toContain(token);
+      expect(requests.filter((url) => url.startsWith("https://api.github.com/"))).toHaveLength(2);
+      requests.forEach((url, i) => expect(authorization[i]).toBe(new URL(url).origin === "https://api.github.com" ? sent : null));
+    }
+    expect(readFileSync(log, "utf8")).toContain(`fetch -q --no-tags ${SOURCE} `);
+
+    // T10 AC-9: any finding makes the exit code non-zero
+    const finding = recorded({ ...routes, [REGISTRY]: registry({ "9.0.0": {} }, { "8.9.9": "2026-01-01T00:00:00.000Z" }, { latest: "9.0.0" }) });
+    const out: string[] = [];
+    expect(await main({ env: {}, fetch: finding.fetch, write: (t) => out.push(t), pinsPath })).toBe(1);
+    expect(out.join("")).toContain("| removed | 8.9.9 | not proven | removed and not pinned |");
+
+    // T10 AC-9: the command line takes no option, so nothing changes the source URL
+    const cli = spawnSync(process.execPath, [modulePath, "--repository", "file:///elsewhere"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH },
+    });
+    expect(cli.status).toBe(2);
+    expect(cli.stdout).toContain("usage: node scripts/check-published-versions.mjs");
+
+    // T10 AC-9: every request refuses redirects; a token goes only to https://api.github.com, never one the caller set
+    const seen: [string, string | null, RequestRedirect | undefined][] = [];
+    const base = (async (url: string, init?: RequestInit) => {
+      seen.push([url, new Headers(init?.headers).get("authorization"), init?.redirect]);
+      return Response.json({});
+    }) as unknown as typeof fetch;
+    const urls = [
+      "https://api.github.com/repos/x",
+      "https://registry.npmjs.org/x",
+      "http://api.github.com/x",
+      "https://api.github.com.example.invalid/x",
+      "https://api.github.com:8443/x",
+      "https://github.com/x",
+    ];
+    for (const t of [token, undefined, ""]) {
+      seen.length = 0;
+      const scoped = sourceFetch(base, t);
+      for (const url of urls) await scoped(url, { redirect: "follow", headers: { authorization: "Bearer caller" } });
+      expect(seen).toEqual(urls.map((url, i) => [url, i === 0 && t ? `Bearer ${t}` : null, "error"]));
+    }
+  });
+
+  // T10 AC-13: a version from a repository recreated under the same name, with other IDs, is not proven
+  it("refuses provenance from a repository recreated under the same name", async () => {
+    const repo = newSource();
+    const github = "predicate.buildDefinition.internalParameters.github";
+    const cannot = "could not check";
+    const cases: [string, Change, string, string][] = [
+      // The provenance names other IDs, or none.
+      ["7.0.0", { statement: { [`${github}.repository_id`]: "1477884352" } }, "not proven", "rule 2 (provenance): the repository ID is not the pinned one"],
+      ["7.0.1", { statement: { [`${github}.repository_owner_id`]: "363091589" } }, "not proven", "rule 2 (provenance): the owner ID is not the pinned one"],
+      ["7.0.2", { statement: { [`${github}.repository_id`]: undefined } }, cannot, "rule 2 (provenance): the provenance has no repository_id"],
+      ["7.0.3", { statement: { [`${github}.repository_owner_id`]: undefined } }, cannot, "rule 2 (provenance): the provenance has no repository_owner_id"],
+      ["7.0.4", { statement: { [`${github}.repository_id`]: Number(IDS.id) } }, cannot, "rule 2 (provenance): the provenance has no repository_id"],
+      ["7.0.5", { statement: { [`${github}.repository_owner_id`]: Number(IDS.ownerId) } }, cannot, "rule 2 (provenance): the provenance has no repository_owner_id"],
+      // The provenance carries the pinned IDs; only GitHub's record of the run names others, or none.
+      ["7.1.0", { attempt: { "repository.id": 1477884352 } }, "not proven", "rule 3 (run): the run's repository ID is not the pinned one"],
+      ["7.1.1", { attempt: { "repository.owner.id": 363091589 } }, "not proven", "rule 3 (run): the run's owner ID is not the pinned one"],
+      ["7.1.2", { attempt: { "repository.id": undefined } }, cannot, "rule 3 (run): the run attempt has no repository.id"],
+      ["7.1.3", { attempt: { "repository.owner.id": undefined } }, cannot, "rule 3 (run): the run attempt has no repository.owner.id"],
+      ["7.1.4", { attempt: { "repository.id": IDS.id } }, cannot, "rule 3 (run): the run attempt has no repository.id"],
+      ["7.1.5", { attempt: { "repository.owner.id": IDS.ownerId } }, cannot, "rule 3 (run): the run attempt has no repository.owner.id"],
+      ["7.1.6", { attempt: { "repository.id": 2 ** 53 } }, cannot, "rule 3 (run): the run attempt has no repository.id"],
+      ["7.1.7", { attempt: { "repository.owner.id": 363091588.5 } }, cannot, "rule 3 (run): the run attempt has no repository.owner.id"],
+    ];
+    const routes: Record<string, unknown> = { [REGISTRY]: registry(Object.fromEntries(cases.map(([v]) => [v, {}]))) };
+    for (const [v, change] of cases) Object.assign(routes, released(v, release(repo, v), change));
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
+    expect(ok).toBe(false);
+    for (const [v, , result, reason] of cases) {
+      expect(rowOf(rows, "version", v)).toEqual({ kind: "version", name: v, result, reason });
+    }
+
+    // T10 AC-13: pins with other IDs refuse a version whose provenance and run carry the real ones
+    const proven = { [REGISTRY]: registry({ "7.2.0": {} }), ...released("7.2.0", release(repo, "7.2.0")) };
+    const repinned: [typeof IDS, string][] = [
+      [{ ...IDS, id: "1477884352" }, "rule 2 (provenance): the repository ID is not the pinned one"],
+      [{ ...IDS, ownerId: "363091589" }, "rule 2 (provenance): the owner ID is not the pinned one"],
+    ];
+    for (const [repository, reason] of repinned) {
+      const result = await checkPublishedVersions({
+        repositoryUrl: `file://${repo}`,
+        fetch: recorded(proven).fetch,
+        pins: { ...noPins, repository },
+      });
+      expect(rowOf(result.rows, "version", "7.2.0")).toMatchObject({ result: "not proven", reason });
+    }
+    const control = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(proven).fetch, pins: noPins });
+    expect(rowOf(control.rows, "version", "7.2.0")).toMatchObject({ result: "proven" });
+
+    // T10 AC-13: a pin file whose repository entry is missing, has other keys, or holds an ID that is a number, empty, or not only digits
+    const entries: unknown[] = [
+      undefined,
+      null,
+      IDS.id,
+      { id: IDS.id },
+      { ...IDS, name: "warded" },
+      { ...IDS, id: Number(IDS.id) },
+      { ...IDS, ownerId: Number(IDS.ownerId) },
+      { ...IDS, id: "" },
+      { ...IDS, ownerId: "36309158x" },
+      { ...IDS, id: " 1477884351" },
+    ];
+    for (const repository of entries) {
+      const pins = repository === undefined ? { unproven: [], removed: [] } : { ...noPins, repository };
+      const reason = repository === undefined ? "unknown or missing keys" : "a broken repository entry";
+      const { fetch, requests } = recorded(proven);
+      expect(await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch, pins })).toEqual({
+        ok: false,
+        rows: [{ kind: "pins", name: "scripts/published-versions.json", result: "could not check", reason }],
+      });
+      expect(requests).toEqual([]);
+    }
   });
 });
