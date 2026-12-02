@@ -1,0 +1,55 @@
+# Checks every published version of @warded/core against the release path:
+# a signed tag on main, matching provenance, a successful release run of this
+# repository, and a second person's approval (scripts/check-published-versions.mjs).
+# A version it cannot prove fails the run. The runbook is in GOVERNANCE.md
+# (Releases); the residual risk it covers and its limits are in
+# docs/security/threat-model.md (section 3).
+#
+# - Runs daily, after every run of the release workflow, and on demand. Every
+#   trigger starts the same check of everything: nothing from the triggering
+#   event is read, and main is checked out whatever the trigger.
+# - The job runs only in the repository with the ID pinned in
+#   scripts/published-versions.json. The ID survives a rename or a transfer,
+#   so the job keeps running then and fails, instead of being skipped by a
+#   guard on the name; a fork has another ID and skips it.
+# - The token reads only (contents and actions). The script step gets it
+#   through its env and sends it only to api.github.com; checkout and
+#   setup-node use it by default to download. Nothing is installed and no
+#   cache is used; the script needs Node.js, git, ssh-keygen, and jq.
+# - Actions are pinned to the same commits as in release.yml; update a pin the
+#   way release.yml describes.
+name: published versions
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    if: github.repository_id == '1477884351'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # No cache.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Check every published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-published-versions.mjs

@@ -28,6 +28,8 @@ const GITHUB_API = "https://api.github.com";
 const RUNS = `${GITHUB_API}/repos/wardedauth/warded/actions/runs`;
 const RELEASE_WORKFLOW = ".github/workflows/release.yml";
 const HOUR = 60 * 60 * 1000;
+// Clocks of the registry and the runner may differ: a publish time this far ahead still counts as now.
+const CLOCK_SKEW = 5 * 60 * 1000;
 const PASSING = new Set(["proven", "pending", "pinned"]);
 
 // A source that cannot be read: the row is "could not check", never a pass.
@@ -295,7 +297,7 @@ export async function checkPublishedVersions({ repositoryUrl, fetch, pins, now =
         rule = "rule 3 (run)";
         const published = isString(doc.time[version]) ? Date.parse(doc.time[version]) : Number.NaN;
         if (Number.isNaN(published)) throw new SourceError(`the registry has no publish time for ${version}`);
-        if (published > now) return refused("the publish time is later than now");
+        if (published - now > CLOCK_SKEW) return refused("the publish time is more than five minutes later than now");
         if (now - published >= HOUR) return refused(`the run attempt is ${run.status} an hour after the publish`);
         return { result: "pending", reason: `${rule}: the run attempt is ${run.status}, published less than an hour ago` };
       }

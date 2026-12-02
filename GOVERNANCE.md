@@ -77,14 +77,50 @@ that no single person or company can stall or capture it.
   are unchanged (organization audit log). The listing runs from the tagged commit, so
   the history on GitHub is the reference. If anything does not match, the approver
   rejects the deployment and tells the other maintainers.
-- **After every release, and once a month,** a maintainer compares the versions of
-  `@warded/core` on npm with the signed tags on `main` and their release runs; a
-  version without both is treated as a security incident ([SECURITY.md](SECURITY.md)).
+- **Checking published versions.** The workflow
+  [`.github/workflows/published-versions.yml`](.github/workflows/published-versions.yml)
+  checks every version of `@warded/core` on npm daily, after every run of the release
+  workflow, and on demand ([ADR 0012](docs/DECISIONS/0012-check-published-versions-on-a-schedule.md)).
+  A version passes when it is `proven` (a signed tag on `main`, matching provenance, a
+  successful release run of this repository on the tag's commit, and an approval in
+  `npm-publish` by someone other than the person who started that run attempt) or
+  `pinned`; a version released less than an hour ago whose run is still going is
+  `pending` (a publish time up to five minutes ahead of the runner's clock counts as
+  now). Any other result fails the run.
+  - After every release, the approver confirms that a run of the workflow on `main`
+    after the release (scheduled, after the release run, or started on `main`) lists the
+    new version as `proven` in its job summary, and starts the workflow on `main` again if
+    none does yet.
+  - Once a month, a maintainer confirms that the workflow is enabled (GitHub disables
+    scheduled workflows after 60 days without activity) and that in its last scheduled run
+    the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one
+    user of a failed run, and that user can be the account under attack.
+  - Every `not proven` result is a security incident ([SECURITY.md](SECURITY.md)), and so
+    is every `could not check`, except one from a source error followed by a passing run.
+    `pending` within the hour is not.
+  - The pins in [`scripts/published-versions.json`](scripts/published-versions.json) (the
+    versions the release path cannot prove, the versions removed from the registry, and
+    the IDs GitHub assigned to this repository and its owner) change only through a pull
+    request agreed by all maintainers. A version that cannot be proven, such as one whose
+    release run is no longer available, is pinned with the reason only after the
+    maintainers have checked it, and only once every dist-tag points to a proven version.
+  - If this repository is renamed or transferred, it keeps its ID, and every check fails
+    until a pull request agreed by all maintainers changes the repository name in the
+    script (and, after a transfer, the pinned owner ID) and pins every earlier version
+    with the reason. A recreated repository has a new ID, so the workflow's guard, which
+    names the pinned ID, skips the job there and nothing fails: maintainers who recreate
+    the repository change the pinned IDs and the guard in one such pull request, and
+    accept the new repository only once they have ruled out that an attacker recreated
+    it. In both cases the check then fails on the dist-tags until a new release moves
+    them, and that pull request says so.
 - **Signing keys.** Only SSH signatures count. A key is added by a pull request to
   `.github/allowed_signers` with a code owner's approval; keys added from now on are
   hardware-backed (`sk-ssh-ed25519`, [ADR 0008](docs/DECISIONS/0008-signed-tags-and-approved-releases.md)).
   A key is retired by removing its line, never by `valid-before` or `valid-after`: git
-  checks those against the tag's own date, which the signer chooses.
+  checks those against the tag's own date, which the signer chooses. A key is retired
+  only once every dist-tag points to a version signed by a remaining key (otherwise a new
+  release comes first), and the pull request that retires it pins the versions it signed
+  as unproven, with the reason.
 - **Withdrawing a release.** Deleting the tag or the GitHub release does not remove a
   version from npm; `npm deprecate` and a new patch release are the way out.
 - **Required settings**, listed in the [threat model](docs/security/threat-model.md)

@@ -105,9 +105,48 @@ pushes a `v*` tag on a commit outside `main` whose `release.yml` skips the check
 removes the protection of `npm-publish`, and publishes a release. The trusted publisher
 still matches, because npm checks only the repository, the workflow file name, and the
 environment name. No approver sees that run, so nothing stops it; it is found
-afterwards: each settings change is in the organization's audit log, and after every
-release and once a month a maintainer compares the versions of `@warded/core` on npm
-with the signed tags on `main` and their release runs (the provenance names the run).
+afterwards: each settings change is in the organization's audit log, and the scheduled
+check of published versions below fails on such a version.
+
+**Published-versions check.** The workflow
+[`.github/workflows/published-versions.yml`](../../.github/workflows/published-versions.yml)
+runs `scripts/check-published-versions.mjs` from `main` daily, after every run of
+`release.yml`, and on demand, with a token that only reads (`contents`, `actions`). Every
+version of `@warded/core` on npm must have a signed tag on `main`, which the script
+fetches from the fixed repository URL into a temporary repository of its own; provenance
+naming `release.yml` on that tag and its commit; GitHub's record of a successful run
+attempt of that workflow in this repository; and an approval in `npm-publish` by a user
+other than the attempt's triggering actor. What the release path cannot prove is pinned
+in `scripts/published-versions.json` (`GOVERNANCE.md`, Releases); anything else, and any
+source it cannot read, fails the run. The check binds each version to the IDs GitHub
+assigned to this repository and its owner through GitHub's record of the release run, not
+only to the name, so a run with the original pins refuses a version published from a
+repository deleted and recreated under the same name. It detects; it does not prevent.
+
+Its inputs come from outside: npm's package document and attestations, and GitHub's run
+attempt record and review history, read over HTTPS with redirects refused. They are
+trusted as npm and GitHub are above; the Sigstore signature of the attestation is not
+verified. Names and reasons from them are escaped before they reach the report and the
+job summary, and the script sends the token only to `api.github.com`. Its limits:
+
+- L1: GitHub's review history is per run, not per attempt, and names a GitHub user, not a
+  maintainer: an approval on an earlier attempt, or by a second account an attacker
+  controls, passes. The audit log remains the check for that.
+- L2: a repository admin can disable or change the workflow, delete runs, or rename the
+  release workflow on a tag so that the run after a release does not start. That is in the
+  audit log, a deleted run makes its version fail, and the daily run does not depend on
+  the release workflow's name.
+- L3: GitHub notifies one user of a failed run: for a scheduled run the user who last
+  changed its schedule, otherwise the user the run is attributed to. That user can be the
+  compromised account, so in the worst case a finding is seen at the next release or the
+  next monthly look (`GOVERNANCE.md`, Releases), up to a month later.
+- L4: the pinned IDs are read from the clone the check runs in. In a repository an
+  attacker recreated, the workflow, the script, and its pins come from the attacker's
+  `main` (as in L2), so the ID binding holds only in a run from a clone made before the
+  recreation, such as a maintainer's machine, or from the original repository if it was
+  only renamed. Even with the workflow unchanged, its guard names the pinned repository
+  ID, so in a recreated repository the job is skipped and fails nothing. The audit log
+  remains the check for a deleted repository.
 
 Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` reads
 `release.yml` and covers 2 and 3; the first release shows the whole path):
@@ -125,6 +164,14 @@ Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` 
 5. The approver sees every change to the release files in the full history of `main`
    (`list-release-changes.test.ts`) and is never the person who started the run or
    signed the tag.
+6. The published-versions check only reads: contents and actions read, `main` checked out
+   whatever the trigger, nothing taken from the triggering event, nothing installed, and
+   no expression naming the token except in the script step's env; the GitHub-owned
+   checkout and setup-node use it by default to download. Its job is guarded by the
+   pinned repository ID, so a rename or a transfer makes it fail, not skip; a recreated
+   repository skips it until the guard names its new ID (L4)
+   (`published-versions-workflow.test.ts`). A version
+   without all four proofs or a matching pin fails it (`check-published-versions.test.ts`).
 
 The npm side holds these settings, checked by a maintainer after every change to them
 and to the list of maintainers:
