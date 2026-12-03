@@ -1,4 +1,5 @@
 # 0016 — Database sessions with versioned 256-bit tokens hashed with SHA-384
+
 Date: 2026-12-03 · Status: accepted
 
 ## Context

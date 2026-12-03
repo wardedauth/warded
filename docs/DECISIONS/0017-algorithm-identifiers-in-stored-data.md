@@ -1,4 +1,5 @@
 # 0017 — Algorithm identifiers in stored data and token formats
+
 Date: 2026-12-03 · Status: accepted
 
 ## Context
@@ -44,13 +45,15 @@ Proposed by Simon Kraus on 2026-12-03: the recommendation above.
     [ADR 0016](0016-versioned-256-bit-tokens-hashed-with-sha-384.md);
   - password hashes: PHC strings (`$argon2id$v=19$m=…,t=…,p=…$<salt>$<hash>`); when the
     configured algorithm or parameters differ from the stored string, the password is
-    re-hashed after the next successful sign-in;
+    re-hashed after the next successful sign-in; a string whose parameters or output
+    length lie outside the bounds the password-hashing ADR sets is rejected;
   - ciphertexts: the versioned envelope with a key ID of
     [ADR 0019](0019-encrypt-secrets-at-rest-with-aes-256-gcm.md).
 - A check takes the algorithm from the stored identifier, never from the request, and
   maps it to an implementation through a fixed list in code. An identifier that is
   unknown, or not accepted by the active policy
-  ([ADR 0018](0018-algorithm-policy-for-passkeys-and-jose.md)), is rejected.
+  ([ADR 0018](0018-algorithm-policy-for-passkeys-and-jose.md)), is rejected; it is never
+  verified with a default algorithm instead.
 - The storage interface and the plugin contract carry these fields. A plugin that stores
   credentials or secrets stores their algorithm identifiers the same way.
 

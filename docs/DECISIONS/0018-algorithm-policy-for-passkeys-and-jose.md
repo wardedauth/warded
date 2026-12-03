@@ -1,4 +1,5 @@
 # 0018 — Algorithm policy for passkeys and JOSE
+
 Date: 2026-12-03 · Status: accepted
 
 ## Context
@@ -54,14 +55,19 @@ Proposed by Simon Kraus on 2026-12-03: the recommendation above.
     with SHA-384;
   - a CNSA 2.0 profile: ML-DSA-87 (−50) only;
   - a custom list.
+  An entry names the algorithm and the key it needs: key type, curve, or minimum RSA
+  modulus. ES384 (−35), for example, admits only a P-384 key.
 - A profile's name never changes its meaning. A CNSA profile carries a version in its
   name (for example `cnsa2-2026`) or the `unstable_` prefix that ADR 0004 reserves for
   experimental surface.
-- The policy is enforced at registration and at every assertion or token check. A
-  credential whose stored `alg` the policy does not accept is refused, unless an explicit
-  grace setting admits credentials registered before a policy change. A JOSE signature is
-  verified with an algorithm the policy accepts and the key is bound to; a header `alg`
-  that differs, or `none`, is rejected. Every failure denies.
+- The policy is enforced at registration and at every assertion or token check, on the
+  algorithm and on the key's parameters. A credential whose stored `alg` or key the policy
+  does not accept is refused, unless an explicit grace setting admits it. The grace
+  setting names the algorithms it admits and the date it ends, and admits only a
+  credential whose stored registration time precedes the policy change; it never admits
+  anything else. A JOSE signature is verified with an algorithm the policy accepts and the
+  key is bound to; a header `alg` that differs, or `none`, is rejected. Every failure
+  denies.
 - A policy that names an algorithm the runtime cannot verify refuses to start
   ([ADR 0020](0020-ml-dsa-through-web-crypto-only.md)).
 

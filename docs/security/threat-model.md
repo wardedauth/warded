@@ -8,7 +8,7 @@ Update it whenever a feature adds an asset, an entry point or a trust boundary.
 
 | Asset | Why it matters |
 |---|---|
-| User credentials (passwords, passkeys, OAuth tokens) | Direct account takeover |
+| User credentials (passwords, passkeys, OAuth tokens, TOTP secrets) | Direct account takeover |
 | Session tokens | Equivalent to being logged in |
 | Password-reset, email-verification and magic-link tokens | Account takeover without the password |
 | User identity data (email, profile) | Privacy, GDPR |
@@ -23,7 +23,9 @@ Update it whenever a feature adds an asset, an entry point or a trust boundary.
   sessions or data (IDOR), abusing account-linking.
 - **Attacker with read access to the database** (backup leak, SQL injection in the app):
   must not be able to use stored tokens, recover passwords, or decrypt stored TOTP secrets
-  and OAuth tokens.
+  and OAuth tokens. Residual risk: stored passkey public keys become forgeable once a
+  cryptographically relevant quantum computer exists; the answer is re-enrolment under
+  the algorithm policy (ADR 0018).
 - **Recording adversary ("harvest now, decrypt later"):** records encrypted traffic
   between users and the application today, for example passwords, session tokens, and
   reset links sent over TLS with a classical key exchange, and decrypts it once a
@@ -42,6 +44,7 @@ Out of scope: attacker with code execution on the application server.
 ```
 Browser / client  ──HTTP──▶  App + Warded core  ──▶  Database (via storage adapter)
                                    │
+                                   ├──▶  Encryption keys (environment or key-management adapter)
                                    ├──▶  OAuth / OIDC providers
                                    ├──▶  Email / SMS provider
                                    └──▶  Plugins (@warded/* and third-party)
@@ -49,6 +52,9 @@ Browser / client  ──HTTP──▶  App + Warded core  ──▶  Database (v
 
 Everything that crosses a boundary is untrusted until validated: request input,
 provider responses (including ID tokens), database rows read back, plugin return values.
+The key source for secrets at rest (ADR 0019) is trusted to return the deployer's keys;
+an unknown key ID it is asked for denies. Encryption keys stay in core: plugins never
+receive them, and a key-management adapter is chosen by the deployer, not by a plugin.
 
 ### Build and release
 

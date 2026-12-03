@@ -1,4 +1,5 @@
 # 0019 — Encrypt secrets at rest with AES-256-GCM
+
 Date: 2026-12-03 · Status: accepted
 
 ## Context
@@ -59,8 +60,9 @@ without a comment period, because the project is before its first beta
 - The envelope and its key ID are part of the storage contract
   ([ADR 0017](0017-algorithm-identifiers-in-stored-data.md)). Keys rotate, and a later
   cipher arrives as a new envelope version, without a schema change.
-- Random 96-bit IVs limit one key to about 2^32 encryptions, far more than an auth
-  database writes; key rotation resets the count.
+- Random 96-bit IVs limit one key to about 2^32 encryptions. Re-encrypting OAuth tokens
+  on every refresh can reach that in a large deployment, so keys rotate before it; key
+  rotation resets the count, and the documentation must say when to rotate.
 - Deployers must provide and keep one key per purpose; the documentation must say how to
   generate, rotate, and retire them.
 - Revisit if Web Crypto gains a cipher that CNSA approves and that removes the IV limit,

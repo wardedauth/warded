@@ -229,8 +229,9 @@ return { success: true }                   // after a delete that may have been 
   and hash version, PHC string, envelope version and key ID), and does the check take the
   algorithm from it, never from the request (ADR 0017)?
 - Passkeys and JOSE: is the algorithm policy enforced at registration and at every assertion or
-  token check, failing closed, and is a credential outside it refused unless the explicit grace
-  setting admits it (ADR 0018)?
+  token check, on the algorithm and on the key's type, curve, or RSA modulus, failing closed? Does
+  the grace setting admit only the algorithms it names, until its end date, and only credentials
+  registered before the policy change (ADR 0018)?
 - JWTs: algorithm taken from the policy and bound to the key, a different header `alg` or `none`
   rejected, `exp`, `nbf`, `iss`, `aud` checked; key rotation by `kid`?
 - PKCE: `S256` only; `plain` rejected?
@@ -258,6 +259,12 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
 - JWT with `alg: none`, a different algorithm, an algorithm outside the policy, or a header `alg`
   that differs from the key's is rejected.
 - Passkey with an `alg` outside the policy is rejected at registration and at assertion.
+- Under a CNSA 1.0 policy, a P-256 key under ES384 (−35) and an RSA key below 3072 bits are
+  rejected, as passkeys at registration and assertion and as JOSE keys.
+- With the grace setting on, a credential registered after the policy change, one with an
+  algorithm the setting does not name, and any credential after the end date are refused.
+- A PHC string with an unknown algorithm, or with parameters or output length outside the bounds,
+  is rejected and never verified with a default algorithm.
 - Ciphertext with an unknown version or key ID is rejected; a ciphertext moved to another row or
   purpose (associated data mismatch) fails to decrypt; neither returns plain text.
 - A policy that needs ML-DSA refuses to start on a runtime without it.
