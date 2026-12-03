@@ -582,11 +582,15 @@ environment `github-hosted`. Checked against the attempt that staged `0.0.3`, fo
 differ: the signer names `refs/tags/v0.0.2`, the run invocation names run 46670960877
 attempt 2 (a re-run attempt), the source commit is `1c5e5d2`, and the entry was integrated
 on 2026-12-01 at 15:12:35Z, outside the staging step. So the check refuses it, and a stage
-with that entry matches no run. The search page itself was read only for the `0.0.3`
-entry; it showed every field the check lists, including the attempt in the run invocation
-and the integration time. Those two are the only fields in which an entry of another
-attempt of the same run differs, so such an entry is told apart on the page as well. No
-such entry exists yet: the first attempt of the `0.0.2` run was cancelled before its
+with that entry matches no run. The starter then read entry 4203134460 on
+search.sigstore.dev, as the runbook has the check done: the page showed the signer
+`release.yml@refs/tags/v0.0.2`, the run invocation of run 46670960877 attempt 2, the
+source commit `1c5e5d2`, the integration time 15:12:35Z, the runner environment
+`github-hosted`, and the extension with OID 1.3.6.1.4.1.57264.1.23 as hex bytes that
+decode to `npm-publish`. Against the `0.0.3` entry, only the tag, the commit, the run and
+attempt, and the time differed; the issuer, the repository, the trigger `release`, and both
+environments were equal. So the page shows every field in which an entry of another
+attempt of the same run differs (the attempt and the time). No such entry exists yet: the first attempt of the `0.0.2` run was cancelled before its
 publish job ran a step, and the `0.0.3` run had one attempt.
 
 ## Revisions
