@@ -1,6 +1,7 @@
 # T12 — Stage releases on npm for a maintainer's approval
 
-Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen")
+Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen"); revision 1
+accepted (2026-12-02, Simon Kraus, relayed: "Angenommen, beides ja"; see Revisions)
 
 ## Goal
 
@@ -114,13 +115,16 @@ release run, and tells the other maintainers; each of them is a security inciden
 at a time, and only if it passes every check above; otherwise it is rejected too.
 
 A rejection ends the release. A rejected version number is never staged again: the next
-release uses the next patch version (version bump, signed tag, GitHub release). Once a month, with the look at the published-versions check, a maintainer
-looks at the staged versions of `@warded/core` on npm and rejects any that does not belong
-to a release in progress.
+release uses the next patch version (version bump, signed tag, GitHub release). Once a
+month, with the look at the published-versions check, a maintainer looks at the staged
+versions of `@warded/core` on npm and rejects every stage that does not match the run of a
+release in progress, as under "Rejecting on npm" in `GOVERNANCE.md` (decision 10); at the
+same time, the maintainer sends the notice under "Ending an abandoned release" for every
+release that is overdue there.
 
 A release is in progress from its GitHub release until its staged version is approved and a
-published-versions run lists it as `proven`, or until its staged version is rejected or its
-run fails without a stage. The
+published-versions run lists it as `proven`, until its staged version is rejected or its
+run fails without a stage, or until it is ended as abandoned (below). The
 next release starts only after that (`GOVERNANCE.md`, "Start one release at a time"): with
 staging, the release run ends before the npm approval, so the end of the run no longer ends
 the release.
@@ -129,6 +133,53 @@ After the approval, the starter confirms that a run of the published-versions wo
 `main` after the approval lists the new version as `proven`, and starts the workflow on
 `main` if none does yet (today the approver in `npm-publish` does this; with staging the
 version exists only after the npm approval).
+
+### Ending an abandoned release
+
+Revision 1 ([issue #23](https://github.com/wardedauth/warded/issues/23)). Without it, only
+the starter can end a release that is never approved, so a starter who goes silent or loses
+access blocks every later release, and the monthly look never rejects its stage.
+
+- **Who and when (decision 6).** The starter can end their release as abandoned at any
+  time. Any other maintainer can end it once 14 days have passed since its GitHub release
+  was published without an approval of its staged version on npm, and no earlier than 3
+  days after the notice below. Whether the starter can be reached is no condition of its
+  own: the deadline and the notice cover a starter who is silent or has lost access.
+- **Notice (decision 7).** When the 14 days have passed, a maintainer other than the starter
+  tells the starter and all maintainers which release and version it is, and that it will be
+  ended no earlier than 3 days later; the first such notice starts the 3 days. Until then
+  only the starter ends the release as approved or abandoned, by approving its staged
+  version after every check under Approval on npm, or by abandoning it (the approver in
+  `npm-publish` still rejects the deployment when a check fails); an answer alone does not
+  stop the 3 days. The monthly look sends this notice for every release in progress whose
+  GitHub release is more than 14 days old and whose staged version is not approved; if the
+  maintainer doing the monthly look started that release, they approve or abandon it
+  instead.
+- **Ending (decision 8).** The maintainer who ends the release first cancels its run if it
+  has not completed (cancelling also stops a deployment waiting in `npm-publish`) and waits
+  until GitHub shows the run completed; that moment is the cutoff for stages from the run.
+  The release ends when its staged version is rejected or, if the run staged none, at the
+  cutoff. Then they do the
+  checks under Approval on npm that need no approval, as the starter would (the tag object
+  is the one the starter shared before the push), and reject, each as under "Rejecting on
+  npm" (the record, the tarball, the audit log, the run match): the release's staged
+  version, if any, and every other stage that does not match the run of a release in
+  progress, each of those as an incident. They then tell all maintainers the reason for
+  abandoning, the run they cancelled, and the record of each rejected stage. A staged
+  version approved on npm before it is rejected ends the release as approved, not as
+  abandoned.
+- **Incidents (decisions 8 and 9).** Rejecting the staged version of an abandoned release is
+  not a security incident only if the stage matches the run of its release (as under
+  "Rejecting on npm"); no check under "Before approving" or "Approving on npm" failed, in
+  the results of the maintainer who ends the release or as any other maintainer reported
+  it (a check that cannot be done, for missing input or access, counts as failed), other
+  than the two that keep their own exemption under "Rejecting on npm" (an attempt
+  that failed after npm accepted the stage, a wrong dist-tag); and, since the release's
+  GitHub release, the organization audit log shows no change to the required settings, and
+  the history on `main` no change to `.github/allowed_signers`, `release.yml`, or the
+  release scripts, that all maintainers did not agree to (as under "Before approving").
+  Otherwise it is an incident (`SECURITY.md`), and so is every stage from the run of a
+  release ended as abandoned that is staged after the cutoff.
 
 ### Published-versions check
 
@@ -160,6 +211,14 @@ staged or approved version, the check is revised by a new decision and a plan re
 - `docs/quality/security-checklist.md` (section 13, release path): the questions and the
   attack test for staging.
 - ADR 0013 records decisions 1–5.
+- Revision 1: `GOVERNANCE.md` (Releases) says what the section Ending an abandoned release
+  requires, in "Start one release at a time", "Rejecting on npm" (where "the starter first
+  rejects every staged version that matches no release run" becomes "the maintainer who
+  rejects"), the monthly look, and the removed-version exemption under "Checking published
+  versions";
+  checklist section 13 asks whether the release runbook lets the other maintainers end an
+  abandoned release and keeps its incident rule; ADR 0014 records decisions 6–10 and
+  extends ADR 0013, which stays unchanged. The threat model does not change.
 
 Residual risk after this change, for the threat model: one compromised GitHub admin
 account can still run a changed workflow and stage a version, but it cannot make it live.
@@ -193,9 +252,9 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
   `time` (L4), the published-versions check reports an unknown removed version and fails
   until the version is pinned as removed, through the usual pull request agreed by all
   maintainers (`GOVERNANCE.md`, Checking published versions). For a stage the maintainers
-  rejected themselves (a failed attempt, a wrong dist-tag, an abandoned release), whose
-  rejection they told each other at the time, the finding is not an incident; the pin pull
-  request names that rejection. A finding for any other rejected stage is an incident.
+  rejected themselves (a failed attempt, a wrong dist-tag, an abandoned release under the
+  conditions of Ending an abandoned release), whose rejection they told each other at the
+  time, the finding is not an incident; the pin pull request names that rejection. A finding for any other rejected stage is an incident.
 - **Attacker stages first.** A version staged by someone else under the version of a
   coming release makes the release's staging fail (F5). The stage matches no successful
   run; the starter rejects it, and it is a security incident.
@@ -205,8 +264,18 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
   equal to the signed commit, the tag object unchanged on GitHub, the approval on that run)
   refuses it; the shasum alone would not.
 - **Never approved.** A staged version that nobody approves stays staged (whether npm
-  removes it after a time is not documented); nothing goes live and no dist-tag moves. The
-  monthly look rejects it if its release was abandoned.
+  removes it after a time is not documented); nothing goes live and no dist-tag moves.
+  After 14 days, the notice, and 3 more days, any other maintainer ends the release as
+  abandoned and rejects the stage, also if its starter is silent or has lost access; the
+  monthly look sends the notice if nobody has.
+- **Abandoned before staging.** A run that still waits in `npm-publish`, or has not reached
+  it, when its release is ended is cancelled. The cutoff is when GitHub shows the run
+  completed, so a stage that its own staging step was still uploading is seen and rejected
+  before the release ends. A stage from that run that appears after the cutoff (a re-run,
+  say) is a security incident.
+- **Approved during the notice.** If the starter approves the staged version, after every
+  check, before the other maintainer rejects it, the release ends as approved and the
+  starter confirms the published-versions run as for any release.
 - **Wrong tag.** The dist-tag is fixed at staging (F4). A stage with another dist-tag than
   `latest` is rejected, and the release moves to the next patch version.
 - **Trusted publisher not restricted.** If the allowed actions still include publish, a
@@ -233,6 +302,22 @@ on anything it cannot prove.
    a failing check leads to a revision.
 4. The next real release, `0.0.3` with the placeholder content, is the test.
 5. This lands separately from, and before, the hardware-backed signing keys (issue #14).
+
+Revision 1 (Simon, 2026-12-02, relayed: "Ja, alle A"):
+
+6. Any other maintainer can end a release as abandoned 14 days after its GitHub release
+   without an approval on npm, and no earlier than 3 days after a notice; whether the
+   starter can be reached is no condition of its own; the monthly look sends the notice.
+7. The starter is told twice: by the notice, which only the starter's approval or own
+   abandonment ends, and by the message that ends the release, with the reason.
+8. Ending a release rejects its waiting deployment or cancels its run, and this is
+   recorded; a stage from the run of a release ended as abandoned that is staged after the
+   run was cancelled and completed is an incident.
+9. Rejecting the stage of an abandoned release is no incident only if the stage matches its
+   release's run, no check failed (a check that cannot be done counts as failed), and the
+   audit log shows no unagreed change.
+10. The monthly look rejects every stage that does not match the run of a release in
+    progress, as under "Rejecting on npm".
 
 ## Assumptions and limits
 
@@ -288,6 +373,9 @@ any workflow; packages other than `@warded/core`; prerelease tags.
   otherwise that of `0.0.2`.
 - AC-9: For this tree, the release checks accept the tag `v0.0.3` and a tarball
   `warded-core-0.0.3.tgz` that `npm pack` writes, and refuse `v0.0.2`.
+- AC-10 (manual): `GOVERNANCE.md` (Releases), the security checklist (section 13), and ADR
+  0014 say what the section Ending an abandoned release requires; ADR 0013 and the threat
+  model are unchanged.
 
 ## AC → test
 
@@ -302,3 +390,18 @@ any workflow; packages other than `@warded/core`; prerelease tags.
 | AC-7 | manual (both maintainers, release `0.0.3`) |
 | AC-8 | `packages/warded/test/index.test.ts` "is version 0.0.3", "keeps the placeholder content of 0.0.1" |
 | AC-9 | `scripts/test/release-version.test.ts` "accepts v0.0.3 for this package", "packs a tarball the tarball check accepts for v0.0.3" |
+| AC-10 | manual (Simon) |
+
+## Revisions
+
+- Revision 1 (2026-12-02, accepted the same day, Simon Kraus, relayed: "Angenommen, beides
+  ja"): [issue #23](https://github.com/wardedauth/warded/issues/23).
+  Only the starter could end an abandoned release, so a silent starter blocked every later
+  release and the edge case "Never approved" was not met. Added: the section Ending an
+  abandoned release, decisions 6–10, AC-10, and the edge cases "Abandoned before staging"
+  and "Approved during the notice"; changed: the end of a release in progress, the monthly
+  look, the edge cases "Never approved" and "Rejected stage in the registry", and
+  Documents. AC-7 waits for the merge of AC-10's change.
+  Amended the same day (Simon Kraus, relayed: "Ja, (a)"): decision 9 and the Incidents
+  bullet fail closed; a check that cannot be done counts as failed, where decision 9 said
+  "no check that was done failed".
