@@ -19,3 +19,4 @@ New decisions go through the process for significant changes in [GOVERNANCE.md](
 | [0012](0012-check-published-versions-on-a-schedule.md) | Check published versions against signed release tags on a schedule | accepted |
 | [0013](0013-stage-releases-for-approval-on-npm.md) | Stage releases on npm for a maintainer's approval | accepted |
 | [0014](0014-end-an-abandoned-release-without-its-starter.md) | End an abandoned release without its starter | accepted |
+| [0015](0015-check-release-provenance-in-the-sigstore-log.md) | Check the release provenance in the Sigstore log, not on npm | accepted |

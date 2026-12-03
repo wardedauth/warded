@@ -322,6 +322,11 @@ return { success: true }                   // after a delete that may have been 
   incident rule only when the stage matches its release's run, no check failed (a check that
   cannot be done counts as failed), and the audit log shows no unagreed change? Does the monthly
   look reject every stage that does not match the run of a release in progress?
+- Does the npm approver read the provenance's signing certificate from the Sigstore transparency
+  log entry that the staging attempt's log names, never from npm, and refuse the approval when
+  the entry is missing or a field is missing or differs? After the approval, is the published
+  provenance's log entry compared with the one checked? Does a stage whose entry cannot be read
+  match no run, and does no check rely on npm showing a stage ID or a certificate?
 
 **Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
 `scripts/published-versions.json`)
