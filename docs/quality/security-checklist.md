@@ -77,9 +77,11 @@ if (body.role !== "owner") { ... }
 
 **Questions**
 
-- Generated with `crypto.getRandomValues`, at least 128 bits of entropy (OTP codes excepted, see
+- Generated with `crypto.getRandomValues`, at least 256 bits of entropy (OTP codes excepted, see
   rate limiting)?
-- Stored only as a hash (e.g. SHA-256), never in plain text?
+- Stored only as a SHA-384 hash with its hash version, never in plain text (ADR 0016)?
+- Does the token start with its version prefix, and does the lookup reject a missing or unknown
+  version and a stored hash version that differs from it, without trying several hashes?
 - Does every token carry a fixed purpose, and is it accepted only for that purpose?
 - Is expiry checked on the server?
 - Is it single-use, consumed atomically (see `concurrency`)?
@@ -93,6 +95,8 @@ if (body.role !== "owner") { ... }
 const token = Math.random().toString(36)          // predictable
 await store.saveToken({ value: token })           // stored in plain text
 const t = await store.findToken(input)            // no purpose check
+crypto.getRandomValues(new Uint8Array(16))        // 128 bits, not 256
+await crypto.subtle.digest("SHA-256", token)      // not the hash the version names
 ```
 
 - One shared token table or helper used for several flows with no `purpose` field.
@@ -104,6 +108,9 @@ const t = await store.findToken(input)            // no purpose check
 - Expired token is rejected.
 - Second use of the same token is rejected.
 - Token issued for an old email address is rejected after the address changes.
+- Token with a missing, unknown, or altered version prefix is rejected.
+- Token whose stored hash version is unknown or differs from its prefix (a downgrade) is
+  rejected.
 
 ---
 
@@ -215,17 +222,45 @@ return { success: true }                   // after a delete that may have been 
 
 - Only Web Crypto and audited libraries; no custom cryptography?
 - Secrets (tokens, MACs, hashes) compared in constant time, never with `===`?
-- Passwords hashed with Argon2id (≥ 19 MiB, t=2, p=1) or scrypt (N=2^17, r=8, p=1); legacy hashes
-  re-hashed on next successful sign-in?
-- JWTs: algorithm pinned on verify, `none` rejected, `exp`, `nbf`, `iss`, `aud` checked; key
-  rotation by `kid`?
+- Passwords hashed with Argon2id (≥ 19 MiB, t=2, p=1) or scrypt (N=2^17, r=8, p=1) and stored as
+  PHC strings; legacy hashes and hashes with outdated parameters re-hashed on next successful
+  sign-in?
+- Does every stored value an algorithm produced carry its identifier (COSE `alg`, token version
+  and hash version, PHC string, envelope version and key ID), and does the check take the
+  algorithm from it, never from the request (ADR 0017)?
+- Passkeys and JOSE: is the algorithm policy enforced at registration and at every assertion or
+  token check, failing closed, and is a credential outside it refused unless the explicit grace
+  setting admits it (ADR 0018)?
+- JWTs: algorithm taken from the policy and bound to the key, a different header `alg` or `none`
+  rejected, `exp`, `nbf`, `iss`, `aud` checked; key rotation by `kid`?
 - PKCE: `S256` only; `plain` rejected?
 - OIDC: `nonce` checked; ID token signature verified with the provider's keys?
 - Encryption keys separated by purpose (one key per use)?
+- Secrets at rest: AES-256-GCM with a fresh random 96-bit IV per encryption, associated data
+  binding purpose and row, a versioned envelope with a key ID, and no fallback to plain text
+  (ADR 0019)?
+- Does a policy that names an algorithm the runtime's Web Crypto cannot verify (such as ML-DSA)
+  refuse to start, with no fallback library (ADR 0020)?
+
+**Red flags**
+
+```ts
+const alg = header.alg                             // algorithm chosen by the token
+const iv = new Uint8Array(12)                      // fixed IV: every encryption reuses it
+await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associated data
+```
+
+- A credential row without an algorithm identifier, or a field whose algorithm lives only in code.
+- A policy check at registration but not at assertion, or the other way round.
 
 **Required attack tests**
 
-- JWT with `alg: none` or a different algorithm is rejected.
+- JWT with `alg: none`, a different algorithm, an algorithm outside the policy, or a header `alg`
+  that differs from the key's is rejected.
+- Passkey with an `alg` outside the policy is rejected at registration and at assertion.
+- Ciphertext with an unknown version or key ID is rejected; a ciphertext moved to another row or
+  purpose (associated data mismatch) fails to decrypt; neither returns plain text.
+- A policy that needs ML-DSA refuses to start on a runtime without it.
 - PKCE `plain` is rejected.
 - Token signed for another audience is rejected.
 

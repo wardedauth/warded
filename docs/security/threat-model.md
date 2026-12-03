@@ -12,7 +12,7 @@ Update it whenever a feature adds an asset, an entry point or a trust boundary.
 | Session tokens | Equivalent to being logged in |
 | Password-reset, email-verification and magic-link tokens | Account takeover without the password |
 | User identity data (email, profile) | Privacy, GDPR |
-| Application secrets used by Warded (signing keys, OAuth client secrets) | Forging tokens for every user |
+| Application secrets used by Warded (signing keys, encryption keys for secrets at rest, OAuth client secrets) | Forging tokens for every user |
 | Integrity of the published npm packages | Supply-chain compromise of every user |
 
 ## 2. Who attacks (adversaries)
@@ -22,7 +22,15 @@ Update it whenever a feature adds an asset, an entry point or a trust boundary.
 - **Authenticated malicious user:** privilege escalation, accessing other users'
   sessions or data (IDOR), abusing account-linking.
 - **Attacker with read access to the database** (backup leak, SQL injection in the app):
-  must not be able to use stored tokens or recover passwords.
+  must not be able to use stored tokens, recover passwords, or decrypt stored TOTP secrets
+  and OAuth tokens.
+- **Recording adversary ("harvest now, decrypt later"):** records encrypted traffic
+  between users and the application today, for example passwords, session tokens, and
+  reset links sent over TLS with a classical key exchange, and decrypts it once a
+  cryptographically relevant quantum computer exists. Warded cannot protect traffic it
+  does not terminate; passwords recorded this way stay valid until changed. Mitigations
+  are TLS 1.3 with hybrid post-quantum key exchange (section 6) and short token
+  lifetimes; passkeys send no reusable secret.
 - **Malicious or compromised third-party plugin.**
 - **Supply-chain attacker:** compromised dependency, compromised maintainer account,
   compromised CI.
@@ -219,6 +227,14 @@ job summary, and the script sends the token only to `api.github.com`. Its limits
   ID, so in a recreated repository the job is skipped and fails nothing. The audit log
   remains the check for a deleted repository.
 
+**Signature algorithms of the release path.** Release tags are signed with Ed25519 SSH
+keys; npm provenance uses an ephemeral ECDSA P-256 key certified by Sigstore's Fulcio
+(ECDSA P-384) and logged in Rekor (ECDSA P-256 or Ed25519); npm trusted publishing trusts
+GitHub's OIDC tokens (RS256). All of these are breakable by a cryptographically relevant
+quantum computer. Forging a release would still need the approval of a second maintainer
+in `npm-publish` and the starter's approval on npm, which do not rest on these
+algorithms. Revisit when git, Sigstore, or GitHub offer post-quantum signatures.
+
 Release invariants (attack tests in `scripts/test/`; `release-workflow.test.ts` reads
 `release.yml` and covers 2, 3, and the order of the checks before staging in 4; the
 first release shows the whole path):
@@ -284,7 +300,8 @@ itself) with read-only permissions and no secrets.
 These must hold in every release. Each needs at least one test that tries to break it.
 
 1. Stored session, reset and verification tokens are only ever stored **hashed**.
-2. Tokens are generated with Web Crypto (`crypto.getRandomValues`), at least 128 bits.
+2. Tokens are generated with Web Crypto (`crypto.getRandomValues`), at least 256 bits;
+   short OTP codes are exempt and rate limited.
 3. Secret comparisons are constant-time.
 4. A failed check **denies** access (fail closed); errors never grant a session.
 5. Sessions are rotated on login and privilege change, and fully invalidated on logout
@@ -301,6 +318,15 @@ These must hold in every release. Each needs at least one test that tries to bre
 - [ ] Session storage defaults for edge runtimes without a database connection
 - [ ] Key rotation strategy for signing keys
 - [ ] Plugin permission model (capabilities vs. trust levels)
+- [ ] The path to ML-DSA for passkeys and ID tokens once authenticators and identity
+      providers support it (ADR 0018, ADR 0020)
 - [x] Require an approving review from a code owner on `main`: settled by ADR 0007.
       The branch ruleset requires it for the release- and security-critical paths in
       `.github/CODEOWNERS`, set before the release workflow was merged.
+
+## 6. Deployment guidance
+
+- **Transport.** Serve the application only over TLS 1.3. Enable hybrid post-quantum key
+  exchange as specified in RFC 10024: `X25519MLKEM768` for general use, or
+  `SecP384r1MLKEM1024` where a deployment follows CNSA 2.0. Warded does not terminate TLS
+  and cannot check this; it is the deployer's responsibility.
