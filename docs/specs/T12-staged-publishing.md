@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen"); revision 1
 accepted (2026-12-02, Simon Kraus, relayed: "Angenommen, beides ja"; see Revisions);
-revision 2 draft (2026-12-03)
+revision 2 accepted (2026-12-03, Simon Kraus: "Angenommen")
 
 ## Goal
 
@@ -578,7 +578,7 @@ AC-7, release `0.0.3` (2026-12-03):
   Amended the same day (Simon Kraus, relayed: "Ja, (a)"): decision 9 and the Incidents
   bullet fail closed; a check that cannot be done counts as failed, where decision 9 said
   "no check that was done failed".
-- Revision 2 (2026-12-03, draft): the test release (AC-7) showed that npm shows neither the
+- Revision 2 (2026-12-03, accepted the same day, Simon Kraus: "Angenommen"): the test release (AC-7) showed that npm shows neither the
   stage ID nor the signing certificate before the approval (O4), so the runbook's
   certificate check could not be done on npm and, read literally, every rejection was a
   security incident ([issue #17](https://github.com/wardedauth/warded/issues/17)). Added:
