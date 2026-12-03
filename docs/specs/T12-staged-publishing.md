@@ -174,7 +174,9 @@ every rejection a security incident.
   the signer is `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
   the run invocation names that run and attempt; the source commit is the signed commit;
   the trigger is `release`; the deployment environment (the certificate extension with OID
-  1.3.6.1.4.1.57264.1.23, shown in the test release) is `npm-publish`; the runner
+  1.3.6.1.4.1.57264.1.23, shown in the test release) is `npm-publish`, which the search
+  page shows as the hex bytes `0c:0b:6e:70:6d:2d:70:75:62:6c:69:73:68` (any other bytes
+  differ); the runner
   environment (OID 1.3.6.1.4.1.57264.1.11) is `github-hosted`; and the entry was
   integrated while that staging step ran. The certificate is never taken from npm. If the step's log
   names no entry, the entry cannot be opened, or a field is missing or differs, the starter
@@ -586,8 +588,8 @@ with that entry matches no run. The starter then read entry 4203134460 on
 search.sigstore.dev, as the runbook has the check done: the page showed the signer
 `release.yml@refs/tags/v0.0.2`, the run invocation of run 46670960877 attempt 2, the
 source commit `1c5e5d2`, the integration time 15:12:35Z, the runner environment
-`github-hosted`, and the extension with OID 1.3.6.1.4.1.57264.1.23 as hex bytes that
-decode to `npm-publish`. Against the `0.0.3` entry, only the tag, the commit, the run and
+`github-hosted`, and the extension with OID 1.3.6.1.4.1.57264.1.23 as the hex bytes
+`0c:0b:6e:70:6d:2d:70:75:62:6c:69:73:68` (a UTF-8 string of 11 bytes, `npm-publish`). Against the `0.0.3` entry, only the tag, the commit, the run and
 attempt, and the time differed; the issuer, the repository, the trigger `release`, and both
 environments were equal. So the page shows every field in which an entry of another
 attempt of the same run differs (the attempt and the time). No such entry exists yet: the first attempt of the `0.0.2` run was cancelled before its

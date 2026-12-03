@@ -121,8 +121,9 @@ that no single person or company can stall or capture it.
     `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
     its run invocation names that run and attempt; its source commit is the signed
     commit; its trigger is `release`; its deployment environment (the certificate
-    extension with OID 1.3.6.1.4.1.57264.1.23, which the search page may show as hex bytes
-    that decode to the name) is `npm-publish`; its runner environment
+    extension with OID 1.3.6.1.4.1.57264.1.23) is `npm-publish`: where the search page
+    shows it as hex, the bytes are exactly `0c:0b:6e:70:6d:2d:70:75:62:6c:69:73:68`, and
+    any other bytes are a differing field; its runner environment
     (OID 1.3.6.1.4.1.57264.1.11) is `github-hosted`; and the entry was
     integrated while that staging step ran. If the log names no entry, the entry cannot be
     opened, or a field is missing or differs, the starter does not approve. The entry
