@@ -566,8 +566,10 @@ AC-7, release `0.0.3` (2026-12-03):
   2026-12-03), it was checked in the public Sigstore log under entry 4229084118 instead:
   issuer, signer `release.yml@refs/tags/v0.0.3`, run invocation of run 47100826174 attempt
   1, commit `12de4ce`, trigger `release`, runner environment `github-hosted`, deployment
-  environment `npm-publish` (shown by its OID 1.3.6.1.4.1.57264.1.23), and the integration
-  time 12:31:34Z, within the staging step, all matched. The search page did not show the
+  environment `npm-publish` (the extension with OID 1.3.6.1.4.1.57264.1.23), and the
+  integration time 12:31:34Z, within the staging step, all matched, as the starter read
+  them on the search page before the approval and reported them the same day; the entry
+  was not read again. The search page did not show the
   signed subject; the entry was bound to the stage through
   the attempt's log and the time.
 - The starter approved on npm at 12:57:02Z. Then `latest` was `0.0.3`, its publish time
