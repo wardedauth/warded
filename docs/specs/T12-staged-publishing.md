@@ -561,8 +561,10 @@ AC-7, release `0.0.3` (2026-12-03):
 - The certificate could not be checked on npm. By the starter's decision ("Ja, A",
   2026-12-03), it was checked in the public Sigstore log under entry 4229084118 instead:
   issuer, signer `release.yml@refs/tags/v0.0.3`, run invocation of run 47100826174 attempt
-  1, commit `12de4ce`, trigger `release`, and environment `npm-publish` all matched. The
-  search page did not show the signed subject; the entry was bound to the stage through
+  1, commit `12de4ce`, trigger `release`, runner environment `github-hosted`, deployment
+  environment `npm-publish` (shown by its OID 1.3.6.1.4.1.57264.1.23), and the integration
+  time 12:31:34Z, within the staging step, all matched. The search page did not show the
+  signed subject; the entry was bound to the stage through
   the attempt's log and the time.
 - The starter approved on npm at 12:57:02Z. Then `latest` was `0.0.3`, its publish time
   the approval time (O3), and its provenance named the same entry 4229084118 and a subject
@@ -579,7 +581,11 @@ differ: the signer names `refs/tags/v0.0.2`, the run invocation names run 466709
 attempt 2 (a re-run attempt), the source commit is `1c5e5d2`, and the entry was integrated
 on 2026-12-01 at 15:12:35Z, outside the staging step. So the check refuses it, and a stage
 with that entry matches no run. The search page itself was read only for the `0.0.3`
-entry, where it showed the run invocation with its attempt and the deployment environment.
+entry; it showed every field the check lists, including the attempt in the run invocation
+and the integration time. Those two are the only fields in which an entry of another
+attempt of the same run differs, so such an entry is told apart on the page as well. No
+such entry exists yet: the first attempt of the `0.0.2` run was cancelled before its
+publish job ran a step, and the `0.0.3` run had one attempt.
 
 ## Revisions
 
