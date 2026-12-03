@@ -195,8 +195,9 @@ every rejection a security incident.
   Every rejection uses an interactive `npm login`, because the record needs the stage ID and
   `npm stage download` needs it; the login is logged out right after and followed by `npm
   token list`, as for any manual login. npm shows no provenance of a staged version (O4,
-  F7), so the record's provenance is the transparency log entry that the matching attempt's
-  staging log names, with what its certificate shows, or that no attempt's log names one.
+  F7), so the record's provenance is the transparency log entry that the staging log of the
+  attempt that staged it (as under the edge case "Re-run after staging") names, with what
+  its certificate shows, or that no attempt's log names one.
 - **Match and "cannot be read" (decision 14).** Under "Rejecting on npm", a stage matches a
   release run only if, besides the identification of the run and the shasum, its
   certificate, read from the entry the attempt's staging log names, passes every check of
@@ -339,8 +340,9 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
   re-run whose staging fails still prints a transparency log entry of its own, naming the
   re-run. The entry checked, and matched for a rejection, is the one in the staging log of
   the attempt that staged the version: the attempt whose staging step ran at the stage's
-  date and, where it printed one, whose stage ID equals the stage's. A re-run's entry is
-  never that entry. A re-run of a release run whose attempt staged the version
+  date, whose summary holds the stage's shasum, and, for a rejection or an approval with
+  the CLI, where it printed one, whose stage ID equals the one `npm stage list` shows. A
+  re-run's entry is never that entry. A re-run of a release run whose attempt staged the version
   fails at staging (F5). The starter approves only a staged version whose shasum matches
   the summary of the attempt that staged it and concluded `success`.
 - **Staging accepted, attempt failed.** If npm accepted the stage but the attempt failed

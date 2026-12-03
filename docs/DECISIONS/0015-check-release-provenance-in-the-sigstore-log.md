@@ -49,7 +49,8 @@ does a certificate "not read" make a rejection an incident?
   `npm stage list` shows and every rejection using the CLI login; or a CLI login before
   every approval to compare the ID, which adds a CLI session to every release.
 - **Match for a rejection.** The certificate read from the entry the attempt's log names,
-  with no entry, an entry that cannot be opened, or a missing field meaning no match, and
+  passing every certificate check of an approval, with no entry, an entry that cannot be
+  opened, a missing field, or a differing field meaning no match, and
   waiting while the Sigstore log is unavailable; or no certificate in the match rule, so
   the shasum and the run's identification decide alone.
 
