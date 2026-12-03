@@ -109,28 +109,52 @@ that no single person or company can stall or capture it.
     concluded `success`; and the deployment of that attempt was approved in `npm-publish`
     by the other maintainer. A run or attempt under the same tag name alone does not
     count;
-  - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary,
-    and where npm shows the stage ID, it equals the one in the log of that attempt's
-    staging step;
-  - the Sigstore signing certificate of its provenance, as npm shows it, names that
-    attempt, `.github/workflows/release.yml`, and the signed commit;
+  - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
+    npm does not show the stage ID on npmjs.com, so an approval with `npm stage approve`
+    uses the ID that `npm stage list` shows for this stage, and where that attempt's
+    staging step printed a stage ID, the two are equal;
+  - the Sigstore signing certificate of the provenance that attempt signed, read in the
+    public Sigstore log, never on npm: the log of the attempt's staging step names its
+    transparency log entry (the log index), which the starter opens on
+    search.sigstore.dev. Its issuer is `https://token.actions.githubusercontent.com`; its
+    signer is
+    `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
+    its run invocation names that run and attempt; its source commit is the signed
+    commit; its trigger is `release`; its deployment environment (the certificate
+    extension with OID 1.3.6.1.4.1.57264.1.23) is `npm-publish`: where the search page
+    shows it as hex, the bytes are exactly `0c:0b:6e:70:6d:2d:70:75:62:6c:69:73:68`, and
+    any other bytes are a differing field; its runner environment
+    (OID 1.3.6.1.4.1.57264.1.11) is `github-hosted`; and the entry was
+    integrated while that staging step ran. If the log names no entry, the entry cannot be
+    opened, or a field is missing or differs, the starter does not approve. The entry
+    binds to the stage only through the attempt: the search does not show what it signed,
+    and npm shows the provenance only after the approval (see "Checking published
+    versions");
   - the checks under "Before approving" were done by the approver in `npm-publish`;
   - the release was not ended as abandoned (see "Ending an abandoned release").
 
   The starter approves one version at a time, never several at once.
 - **Rejecting on npm.** A rejection removes a stage for good, so before every rejection
-  the maintainer who rejects records the stage's ID, who staged it, its version,
-  dist-tag, shasum, and provenance, keeps its tarball (`npm stage download`), checks the
-  organization audit log, and tells the other maintainers. A stage matches a release run
+  the maintainer who rejects records the stage's ID (as `npm stage list` shows it), who
+  staged it, its version, dist-tag, shasum, and provenance, keeps its tarball (`npm stage
+  download`), checks the organization audit log, and tells the other maintainers. npm
+  shows no provenance of a staged version, so the record holds the transparency log entry
+  that the staging log of the attempt that staged it names, with what its certificate
+  shows, or that no attempt's log names one. Listing and downloading need an interactive
+  `npm login`, which is logged out right after and followed by `npm token list`. A stage
+  matches a release run
   only if the trusted publisher staged it from an attempt of that release's run,
   identified on GitHub as under "Approving on npm" (its release event, signed head
   commit, unchanged tag object, and the approval of the attempt in `npm-publish` by the
   other maintainer; the attempt need not have concluded `success`), its shasum equals
-  that attempt's summary, the Sigstore signing certificate of its provenance, as npm
-  shows it, names that run, its attempt, `.github/workflows/release.yml`, and the signed
-  commit (the job writes the rest of the provenance itself, so that does not count),
-  and, where npm shows the stage ID and the attempt's log has it, the two are equal. A
-  stage whose signing certificate is missing or cannot be read matches no run. If
+  that attempt's summary, the signing certificate in the transparency log entry that the
+  attempt's staging log names passes every check under "Approving on npm" for that run
+  and attempt, and, where the attempt's log has a stage ID, it equals the one `npm stage
+  list` shows. A differing field means no match. The certificate cannot be read when the
+  log names no entry, the entry cannot be opened, or a field is missing; such a stage
+  matches no run either. While the Sigstore log is unavailable, the maintainer waits (a
+  staged version is not live); a stage rejected before its entry could be read matches
+  no run. If
   anything does not match, the maintainer who rejects first rejects every staged version
   that matches no release run. The release's own staged version is approved only after
   that, and only if it passes every check above; otherwise it is rejected too. Every
@@ -142,7 +166,12 @@ that no single person or company can stall or capture it.
   is never staged again: the next release uses the next patch version (version bump,
   signed tag, GitHub release). A re-run of a run that already staged its
   version fails at staging; the starter approves only the stage whose shasum matches the
-  summary of the attempt that staged it.
+  summary of the attempt that staged it. npm signs the provenance before the upload, so a
+  re-run still prints a transparency log entry of its own; the entry that counts is the
+  one in the staging log of the attempt that staged the version (its staging step ran at
+  the stage's date, its summary holds the shasum, and, for a rejection or an approval
+  with the CLI, a stage ID it printed equals the one `npm stage list` shows), never a
+  re-run's.
 - **Ending an abandoned release.** The starter can end their release as abandoned at any
   time. Any other maintainer can end it once 14 days have passed since its GitHub release
   was published without an approval of its staged version on npm, and no earlier than 3
@@ -191,7 +220,11 @@ that no single person or company can stall or capture it.
   - After the approval on npm, the maintainer who started the release confirms that a
     run of the workflow on `main` after the approval (scheduled, or started on `main`)
     lists the new version as `proven` in its job summary, and starts the workflow on
-    `main` if none does yet. Before the approval the version does not exist on npm.
+    `main` if none does yet. Before the approval the version does not exist on npm. The
+    starter also checks on npmjs.com (the version's provenance) that its transparency log
+    entry is the one checked before the approval (the same log index); if not, it is a
+    security incident ([SECURITY.md](SECURITY.md)): the version is live, so this check
+    detects and does not prevent.
   - Once a month, a maintainer confirms that the workflow is enabled (GitHub disables
     scheduled workflows after 60 days without activity) and that in its last scheduled run
     the job `check` ran and passed; a skipped job is not a pass. GitHub notifies only one

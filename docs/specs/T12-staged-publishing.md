@@ -1,7 +1,8 @@
 # T12 — Stage releases on npm for a maintainer's approval
 
 Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen"); revision 1
-accepted (2026-12-02, Simon Kraus, relayed: "Angenommen, beides ja"; see Revisions)
+accepted (2026-12-02, Simon Kraus, relayed: "Angenommen, beides ja"; see Revisions);
+revision 2 accepted (2026-12-03, Simon Kraus: "Angenommen")
 
 ## Goal
 
@@ -45,11 +46,33 @@ documentation on staged publishing and trusted publishers, read on 2026-12-02:
   `0.0.0-stage`; that is the `0.0.0-stage` the registry keeps for `@warded/core` (its
   publish time equals the package's creation time).
 
-Not documented, and observed in the test release (AC-7): whether the provenance stays
-attached to the version after the approval (O1); whether a staged version of an existing
-package appears in the registry's package document (`versions`, `time`, `dist-tags`)
-before its approval (O2); whether the publish time is the staging or the approval time
-(O3); what npmjs.com shows the approver (O4).
+- F7 (revision 2, npm CLI source at 11.20.0): `npm stage list` and `npm stage view
+  <stage-id>` print each stage's ID with its version, dist-tag, date, who staged it, and
+  shasum; they need an interactive `npm login`, as `npm stage download <stage-id>` does.
+
+Not documented, and observed in the test release `0.0.3` (AC-7, 2026-12-03; see Test
+release):
+
+- O1: After the approval, the version carries its attestations (npm's publish attestation
+  and SLSA provenance v1). The provenance's subject digest (sha512) equals the version's
+  `dist.integrity`; it names the release run attempt that staged the version, the workflow
+  `release.yml` at the tag, and the signed commit. Its Sigstore bundle names the same
+  transparency log entry that the staging step printed before the approval, and its signing
+  certificate names that workflow at the tag, the run attempt, the commit, the runner
+  environment `github-hosted` (OID 1.3.6.1.4.1.57264.1.11), and the deployment environment
+  `npm-publish` (OID 1.3.6.1.4.1.57264.1.23).
+- O2: Before the approval, the registry's package document is unchanged: no new key in
+  `versions` or `time`, `dist-tags` and `modified` as before.
+- O3: The publish time (`time` of the version) is the approval time, not the staging time.
+- O4: Before the approval, npmjs.com (the package's staged packages) shows the package,
+  version, access, dist-tag, date, shasum, "Trusted Publisher" with the OIDC provider, and
+  the buttons Approve, Reject, and Inspect. It shows no stage ID, no provenance or signing
+  certificate, and no workflow, run, attempt, or commit. Whether Inspect shows more was not
+  looked at; the runbook does not rely on it.
+
+O4 means the checks that relied on npm showing the stage ID and the signing certificate
+cannot be done on npm. The staging step's log names both: npm prints the stage ID and the
+transparency log entry of the provenance it signed. Revision 2 moves those checks there.
 
 Not documented and not observed, because the test release only approves (limit L4):
 whether a rejected version can be staged again (irrelevant: a rejected version number is
@@ -106,6 +129,8 @@ approving on npm, the starter checks:
   `success`; and the deployment of that attempt was approved in `npm-publish` by the other
   maintainer, not a run or attempt under the same tag name;
 - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
+- the signing certificate of the provenance that attempt signed, read from the public
+  Sigstore log as under Provenance and stage ID (revision 2), names that attempt;
 - the release checks that apply today (`GOVERNANCE.md`, Before approving) were done by the
   approver in `npm-publish`.
 
@@ -133,6 +158,61 @@ After the approval, the starter confirms that a run of the published-versions wo
 `main` after the approval lists the new version as `proven`, and starts the workflow on
 `main` if none does yet (today the approver in `npm-publish` does this; with staging the
 version exists only after the npm approval).
+
+### Provenance and stage ID
+
+Revision 2. `GOVERNANCE.md` (Releases) asked for the stage ID "where npm shows" it and for
+the signing certificate of the provenance "as npm shows it". npm shows neither before the
+approval (O4), so the first check was empty and the second could not be done; and the
+rejection rule, under which a stage whose certificate cannot be read matches no run, made
+every rejection a security incident.
+
+- **Certificate (decision 11).** The log of the attempt's staging step names the Sigstore
+  transparency log entry of the provenance the job signed (its log index, as npm prints
+  it). The starter opens that entry in the public Sigstore log (search.sigstore.dev) and
+  checks its signing certificate: the issuer is `https://token.actions.githubusercontent.com`;
+  the signer is `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
+  the run invocation names that run and attempt; the source commit is the signed commit;
+  the trigger is `release`; the deployment environment (the certificate extension with OID
+  1.3.6.1.4.1.57264.1.23, shown in the test release) is `npm-publish`, which the search
+  page shows as the hex bytes `0c:0b:6e:70:6d:2d:70:75:62:6c:69:73:68` (any other bytes
+  differ); the runner
+  environment (OID 1.3.6.1.4.1.57264.1.11) is `github-hosted`; and the entry was
+  integrated while that staging step ran. The certificate is never taken from npm. If the step's log
+  names no entry, the entry cannot be opened, or a field is missing or differs, the starter
+  does not approve.
+- **Binding before the approval (decision 12).** The entry binds to the stage through the
+  attempt: the stage's shasum equals the attempt's summary, the entry is the one the same
+  staging step printed, its certificate names that attempt, and no second stage of the
+  version can exist while one does (F5). That the entry is the stage's own provenance (its
+  signed subject) shows only after the approval: the Sigstore search shows no subject, and
+  npm shows the provenance only of a published version (O1, O4).
+- **After the approval (decision 12).** Besides the published-versions run that lists the
+  version as `proven`, the starter checks on npmjs.com (the version's provenance) that its
+  transparency log entry is the one checked before the approval (the same log index). If
+  not, it is a security incident (`SECURITY.md`); the version is already live, so this
+  detects and does not prevent. This check belongs to the confirmation under "Checking
+  published versions", not to "Approving on npm": it needs the approval, so it is no check
+  that the maintainer who ends an abandoned release could do or fail.
+- **Stage ID (decision 13).** No check of the stage ID on npmjs.com. A maintainer who
+  approves or rejects with the CLI uses the ID that `npm stage list` shows for the stage
+  checked (F7), and where the attempt's staging log has a stage ID, the two are equal.
+  Every rejection uses an interactive `npm login`, because the record needs the stage ID and
+  `npm stage download` needs it; the login is logged out right after and followed by `npm
+  token list`, as for any manual login. npm shows no provenance of a staged version (O4,
+  F7), so the record's provenance is the transparency log entry that the staging log of the
+  attempt that staged it (as under the edge case "Re-run after staging") names, with what
+  its certificate shows, or that no attempt's log names one.
+- **Match and "cannot be read" (decision 14).** Under "Rejecting on npm", a stage matches a
+  release run only if, besides the identification of the run and the shasum, its
+  certificate, read from the entry the attempt's staging log names, passes every check of
+  decision 11 for that run and attempt (issuer, signer, run invocation, commit, trigger,
+  deployment and runner environment, and time), and its stage ID equals the one in the attempt's log where the
+  log has one. A differing field means no match. The certificate cannot be read when the log
+  names no entry, the entry cannot be opened, or a field is missing; such a stage matches no
+  run either. If the Sigstore log is unavailable, the maintainer
+  waits (a staged version is not live); a stage rejected before its entry could be read
+  matches no run.
 
 ### Ending an abandoned release
 
@@ -191,6 +271,10 @@ successfully before the approval, so the version is `proven`, not `pending`; the
 in `npm-publish` stays the check's rule 4. The npm approval is not part of the check: it is
 not readable without an npm login (F2). If the test release shows that the check fails on a
 staged or approved version, the check is revised by a new decision and a plan revision.
+The test release confirmed the expectation (O1, O2, and the two published-versions runs
+under Test release); the check does not change. It does not compare the transparency log
+entry (threat model, section 3: the Sigstore signature is not verified); the starter does
+after the approval (decision 12).
 
 ### Documents
 
@@ -219,6 +303,21 @@ staged or approved version, the check is revised by a new decision and a plan re
   checklist section 13 asks whether the release runbook lets the other maintainers end an
   abandoned release and keeps its incident rule; ADR 0014 records decisions 6–10 and
   extends ADR 0013, which stays unchanged. The threat model does not change.
+- Revision 2: `GOVERNANCE.md` (Releases) says what the section Provenance and stage ID
+  requires, in "Approving on npm" (the certificate from the Sigstore log, no stage ID on
+  npm), "Rejecting on npm" (the CLI login for the record, the stage ID and the provenance
+  in the record from `npm stage list` and the attempt's log entry, the match through that
+  entry, what "cannot be read" means), and "Checking published versions" (the check of the
+  log entry after the approval, with the starter's confirmation of the published-versions
+  run);
+  checklist section 13 asks whether the approver reads the certificate from the
+  transparency log entry the staging attempt names, never from npm; ADR 0015 records
+  decisions 11–14 and extends ADR 0013, which stays unchanged, as does ADR 0014. The threat
+  model (section 3) names the public Sigstore log, as its search page shows a certificate,
+  among the trusted inputs, and npm's output in the publish job's log (stage ID, log index)
+  among the untrusted ones, used only to find the entry, with the shasum as the binding;
+  its remaining risk gains L5 and L6. (Amended with Simon's H1, 2026-12-03, relayed: "Ja,
+  beide A"; the draft kept the threat model unchanged.)
 
 Residual risk after this change, for the threat model: one compromised GitHub admin
 account can still run a changed workflow and stage a version, but it cannot make it live.
@@ -242,7 +341,13 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
 
 ## Edge cases
 
-- **Re-run after staging.** A re-run of a release run whose attempt staged the version
+- **Re-run after staging.** npm signs and logs the provenance before the upload (F1), so a
+  re-run whose staging fails still prints a transparency log entry of its own, naming the
+  re-run. The entry checked, and matched for a rejection, is the one in the staging log of
+  the attempt that staged the version: the attempt whose staging step ran at the stage's
+  date, whose summary holds the stage's shasum, and, for a rejection or an approval with
+  the CLI, where it printed one, whose stage ID equals the one `npm stage list` shows. A
+  re-run's entry is never that entry. A re-run of a release run whose attempt staged the version
   fails at staging (F5). The starter approves only a staged version whose shasum matches
   the summary of the attempt that staged it and concluded `success`.
 - **Staging accepted, attempt failed.** If npm accepted the stage but the attempt failed
@@ -285,6 +390,17 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
 - **npm unavailable at approval.** The approval waits; nothing is live in the meantime.
 - **Batch approval.** npmjs.com can approve several staged versions at once; the starter
   approves one version at a time, after the checks above.
+- **Sigstore log unavailable.** The starter does not approve and the maintainer who rejects
+  waits until the entry can be read; nothing is live in the meantime. A stage rejected
+  before its entry could be read matches no run (decision 14).
+- **No log entry in the staging log.** If the attempt's staging log names no transparency
+  log entry, a stage of the version is not approved and matches no run (decisions 11 and
+  14); npm signs the provenance before the upload (F1), so a stage the attempt uploaded
+  has an entry in its log.
+- **Another log entry after the approval.** If the published version's provenance names
+  another transparency log entry than the one checked before the approval, the version is
+  live and it is a security incident (decision 12); the published-versions check alone
+  would not notice, because it does not compare the entry.
 
 ## Error handling
 
@@ -319,10 +435,29 @@ Revision 1 (Simon, 2026-12-02, relayed: "Ja, alle A"):
 10. The monthly look rejects every stage that does not match the run of a release in
     progress, as under "Rejecting on npm".
 
+Revision 2 (Simon, 2026-12-03, relayed: "Ja, alle A"):
+
+11. Before approving, the starter reads the provenance's signing certificate from the
+    Sigstore transparency log entry that the attempt's staging step names, never from npm,
+    and checks its issuer, signer, run attempt, commit, trigger, deployment environment,
+    runner environment, and time; no entry, or a missing or differing field, means no
+    approval. Amended (Simon, 2026-12-03, relayed: "Ja, beide A"): the runner environment
+    `github-hosted` is one of the fields.
+12. The entry binds to the stage through the attempt before the approval; after the
+    approval, the starter checks that the published provenance names the same entry, and a
+    different one is a security incident.
+13. No stage ID check on npmjs.com. A CLI approval or rejection uses the ID `npm stage list`
+    shows, equal to the attempt's log where it has one; every rejection uses the CLI login.
+14. A stage matches a run only if its certificate, read as in decision 11, passes every
+    check of decision 11 for that run; an entry that is missing, cannot be opened, lacks a
+    field, or has a differing field means no match. While the
+    Sigstore log is unavailable, the maintainer waits.
+
 ## Assumptions and limits
 
 - A1: The npm CLI used in CI (11.19.1 at the last run) behaves as the 11.20.0 source and the
-  11.19.1 documentation describe staging (F1–F5). The test release confirms it.
+  11.19.1 documentation describe staging (F1–F5). The test release confirmed it for staging
+  and approval (O1–O3).
 - L1: npm does not enforce who approves (F4); the runbook does. A maintainer who approves
   without the checks lets a staged version through.
 - L2: A maintainer's npm account with its second factor can still publish directly or
@@ -334,6 +469,14 @@ Revision 1 (Simon, 2026-12-02, relayed: "Ja, alle A"):
   key in the registry's `time`, is neither documented nor observed: the test release only
   approves. A rejected version number is never staged again, so the first does not matter;
   the edge case "Rejected stage in the registry" covers the second.
+- L5 (revision 2): Before the approval, nobody compares the transparency log entry's signed
+  subject with the staged tarball: the Sigstore search does not show it, and npm shows no
+  provenance of a staged version (O4). The entry binds to the stage only through the
+  attempt (decision 12); the check after the approval detects a different entry once the
+  version is live.
+- L6 (revision 2): The certificate check rests on the Sigstore log as the public search
+  shows it; neither the starter nor the published-versions check verifies the entry's
+  signatures themselves.
 
 ## Out of scope
 
@@ -360,7 +503,8 @@ any workflow; packages other than `@warded/core`; prerelease tags.
   what the sections Approval on npm, Documents, and the residual risk above require.
 - AC-6 (manual): after the merge of AC-1 to AC-5 and before the release of AC-7, a maintainer
   restricts the trusted publisher of `@warded/core` to staging, with the agreement of all
-  maintainers, and notes the date and what the settings page shows.
+  maintainers, and notes the date and what the settings page shows. Done on 2026-12-03 (see
+  Test release).
 - AC-7 (manual): the release `0.0.3` runs through staging: signed tag, GitHub release,
   approval in `npm-publish` by the other maintainer, a successful run that staged `0.0.3`.
   Before the npm approval, the maintainers record O2 (the registry's package document) and
@@ -368,7 +512,8 @@ any workflow; packages other than `@warded/core`; prerelease tags.
   approves after the checks above; then `0.0.3` has provenance naming the release run
   attempt (O1), `latest` is `0.0.3`, the maintainers record O3, and a published-versions
   run on `main` lists `0.0.3` as `proven`. The observations are added to this spec; a
-  failing check leads to a revision.
+  failing check leads to a revision. Done on 2026-12-03 (see Test release); the
+  certificate check could not be done on npm (O4) and led to revision 2.
 - AC-8: The package version is `0.0.3`, `VERSION` equals it, and the package content is
   otherwise that of `0.0.2`.
 - AC-9: For this tree, the release checks accept the tag `v0.0.3` and a tarball
@@ -376,6 +521,11 @@ any workflow; packages other than `@warded/core`; prerelease tags.
 - AC-10 (manual): `GOVERNANCE.md` (Releases), the security checklist (section 13), and ADR
   0014 say what the section Ending an abandoned release requires; ADR 0013 and the threat
   model are unchanged.
+- AC-11 (manual): `GOVERNANCE.md` (Releases), the security checklist (section 13), and ADR
+  0015 say what the section Provenance and stage ID requires, and the threat model
+  (section 3) what its Documents entry for revision 2 requires; no check in the release
+  runbook relies on npm showing a stage ID or a signing certificate; ADRs 0013 and 0014 are
+  unchanged.
 
 ## AC → test
 
@@ -391,6 +541,61 @@ any workflow; packages other than `@warded/core`; prerelease tags.
 | AC-8 | `packages/warded/test/index.test.ts` "is version 0.0.3", "keeps the placeholder content of 0.0.1" |
 | AC-9 | `scripts/test/release-version.test.ts` "accepts v0.0.3 for this package", "packs a tarball the tarball check accepts for v0.0.3" |
 | AC-10 | manual (Simon) |
+| AC-11 | manual (Simon) |
+
+## Test release
+
+AC-6 (2026-12-03): a maintainer edited the trusted publisher of `@warded/core` in place
+(repository `wardedauth/warded`, workflow `release.yml`, environment `npm-publish`). Before,
+it allowed `npm publish` and `npm stage publish`; after, only `npm stage publish`. npm
+answered "Successfully edited Trusted Publisher connection.", status Valid. All maintainers
+agreed.
+
+AC-7, release `0.0.3` (2026-12-03):
+
+- The starter signed the tag `v0.0.3` on `12de4ce` (tag object `b336ec1`) and published the
+  GitHub release at 11:57:04Z. Release run 47100826174, attempt 1, concluded `success`;
+  the other maintainer approved its deployment in `npm-publish`. The attempt staged `0.0.3`
+  with dist-tag `latest` and shasum `8ca217552a5ddcde9bf5d350352fbe4d5f398397` (equal to
+  its job summary); its staging step printed the stage ID and the transparency log entry
+  4229084118.
+- Before the approval: the registry's package document was unchanged (O2); npmjs.com showed
+  one stage with that shasum, but no stage ID and no certificate (O4). A published-versions
+  run on `main` (47108389532) passed and did not list `0.0.3`.
+- The certificate could not be checked on npm. By the starter's decision ("Ja, A",
+  2026-12-03), it was checked in the public Sigstore log under entry 4229084118 instead:
+  issuer, signer `release.yml@refs/tags/v0.0.3`, run invocation of run 47100826174 attempt
+  1, commit `12de4ce`, trigger `release`, runner environment `github-hosted`, deployment
+  environment `npm-publish` (the extension with OID 1.3.6.1.4.1.57264.1.23), and the
+  integration time 12:31:34Z, within the staging step, all matched, as the starter read
+  them on the search page before the approval and reported them the same day; the entry
+  was not read again. The search page did not show the
+  signed subject; the entry was bound to the stage through
+  the attempt's log and the time.
+- The starter approved on npm at 12:57:02Z. Then `latest` was `0.0.3`, its publish time
+  the approval time (O3), and its provenance named the same entry 4229084118 and a subject
+  equal to `dist.integrity` (O1). A published-versions run on `main` (47116557128) listed
+  `0.0.3` as `proven` and `latest` pointing to it.
+
+Negative case for the certificate check (revision 2, 2026-12-03): the entry of another
+release's provenance must fail it. The provenance of `0.0.2`, read from the registry's
+attestations, names transparency log entry 4203134460; its signing certificate, decoded
+from the bundle, holds the same fields as the entry checked for `0.0.3`, including the
+deployment environment `npm-publish` (OID 1.3.6.1.4.1.57264.1.23) and the runner
+environment `github-hosted`. Checked against the attempt that staged `0.0.3`, four fields
+differ: the signer names `refs/tags/v0.0.2`, the run invocation names run 46670960877
+attempt 2 (a re-run attempt), the source commit is `1c5e5d2`, and the entry was integrated
+on 2026-12-01 at 15:12:35Z, outside the staging step. So the check refuses it, and a stage
+with that entry matches no run. The starter then read entry 4203134460 on
+search.sigstore.dev, as the runbook has the check done: the page showed the signer
+`release.yml@refs/tags/v0.0.2`, the run invocation of run 46670960877 attempt 2, the
+source commit `1c5e5d2`, the integration time 15:12:35Z, the runner environment
+`github-hosted`, and the extension with OID 1.3.6.1.4.1.57264.1.23 as the hex bytes
+`0c:0b:6e:70:6d:2d:70:75:62:6c:69:73:68` (a UTF-8 string of 11 bytes, `npm-publish`). Against the `0.0.3` entry, only the tag, the commit, the run and
+attempt, and the time differed; the issuer, the repository, the trigger `release`, and both
+environments were equal. So the page shows every field in which an entry of another
+attempt of the same run differs (the attempt and the time). No such entry exists yet: the first attempt of the `0.0.2` run was cancelled before its
+publish job ran a step, and the `0.0.3` run had one attempt.
 
 ## Revisions
 
@@ -405,3 +610,14 @@ any workflow; packages other than `@warded/core`; prerelease tags.
   Amended the same day (Simon Kraus, relayed: "Ja, (a)"): decision 9 and the Incidents
   bullet fail closed; a check that cannot be done counts as failed, where decision 9 said
   "no check that was done failed".
+- Revision 2 (2026-12-03, accepted the same day, Simon Kraus: "Angenommen"): the test release (AC-7) showed that npm shows neither the
+  stage ID nor the signing certificate before the approval (O4), so the runbook's
+  certificate check could not be done on npm and, read literally, every rejection was a
+  security incident ([issue #17](https://github.com/wardedauth/warded/issues/17)). Added:
+  F7, O1–O4 as observed, the section Provenance and stage ID, decisions 11–14, the edge
+  cases "Sigstore log unavailable", "No log entry in the staging log", and "Another log
+  entry after the approval", L5, L6, AC-11, and the section Test release; changed: Approval
+  on npm, Published-versions check, A1, AC-6, AC-7, and Documents. Amended the same day
+  (Simon Kraus, relayed: "Ja, beide A"), from the security review of the runbook change:
+  the threat model names the new inputs and L5, L6 (Documents, AC-11), and the runner
+  environment joins the certificate fields (decision 11).
