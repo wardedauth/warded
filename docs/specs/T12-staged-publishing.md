@@ -172,8 +172,9 @@ every rejection a security incident.
   checks its signing certificate: the issuer is `https://token.actions.githubusercontent.com`;
   the signer is `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
   the run invocation names that run and attempt; the source commit is the signed commit;
-  the trigger is `release`; the environment is `npm-publish`; and the entry was integrated
-  while that staging step ran. The certificate is never taken from npm. If the step's log
+  the trigger is `release`; the deployment environment (the certificate extension with OID
+  1.3.6.1.4.1.57264.1.23, shown in the test release) is `npm-publish`; and the entry was
+  integrated while that staging step ran. The certificate is never taken from npm. If the step's log
   names no entry, the entry cannot be opened, or a field is missing or differs, the starter
   does not approve.
 - **Binding before the approval (decision 12).** The entry binds to the stage through the

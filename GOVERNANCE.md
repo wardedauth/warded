@@ -120,7 +120,8 @@ that no single person or company can stall or capture it.
     signer is
     `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
     its run invocation names that run and attempt; its source commit is the signed
-    commit; its trigger is `release`; its environment is `npm-publish`; and the entry was
+    commit; its trigger is `release`; its deployment environment (the certificate
+    extension with OID 1.3.6.1.4.1.57264.1.23) is `npm-publish`; and the entry was
     integrated while that staging step ran. If the log names no entry, the entry cannot be
     opened, or a field is missing or differs, the starter does not approve. The entry
     binds to the stage only through the attempt: the search does not show what it signed,
