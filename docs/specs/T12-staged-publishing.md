@@ -566,6 +566,18 @@ AC-7, release `0.0.3` (2026-12-03):
   equal to `dist.integrity` (O1). A published-versions run on `main` (47116557128) listed
   `0.0.3` as `proven` and `latest` pointing to it.
 
+Negative case for the certificate check (revision 2, 2026-12-03): the entry of another
+release's provenance must fail it. The provenance of `0.0.2`, read from the registry's
+attestations, names transparency log entry 4203134460; its signing certificate, decoded
+from the bundle, holds the same fields as the entry checked for `0.0.3`, including the
+deployment environment `npm-publish` (OID 1.3.6.1.4.1.57264.1.23) and the runner
+environment `github-hosted`. Checked against the attempt that staged `0.0.3`, four fields
+differ: the signer names `refs/tags/v0.0.2`, the run invocation names run 46670960877
+attempt 2 (a re-run attempt), the source commit is `1c5e5d2`, and the entry was integrated
+on 2026-12-01 at 15:12:35Z, outside the staging step. So the check refuses it, and a stage
+with that entry matches no run. The search page itself was read only for the `0.0.3`
+entry, where it showed the run invocation with its attempt and the deployment environment.
+
 ## Revisions
 
 - Revision 1 (2026-12-02, accepted the same day, Simon Kraus, relayed: "Angenommen, beides
