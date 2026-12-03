@@ -46,8 +46,9 @@ provider responses (including ID tokens), database rows read back, plugin return
 
 The release path is a trust boundary of its own: release tags, the CI runner, the npm
 publishing credential, the approval of a second maintainer in the environment
-`npm-publish`, and the approval of the staged version on npm by the maintainer who
-started the release. The runbook is in
+`npm-publish`, the approval of the staged version on npm by the maintainer who
+started the release, and a maintainer other than the starter who ends a release that is
+not approved (below). The runbook is in
 `GOVERNANCE.md` (Releases); the workflow is
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml).
 
@@ -98,6 +99,17 @@ the trusted publisher allows staging only (below), it can only stage, and a stag
 version goes live only when the maintainer who started the release approves it on npm
 after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases).
 
+**Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
+the starter can end a release 14 days after its GitHub release without an approval of its
+staged version on npm, and no earlier than 3 days after a notice to the starter and all
+maintainers. They cancel its run, wait until GitHub shows it completed, and reject its
+staged version and every other stage that does not match the run of a release in
+progress. Ending a release makes nothing live. Rejecting the release's staged version is
+not a security incident only if the stage matches the run, no check failed in their
+results or as another maintainer reported it (a check they cannot do counts as failed),
+and the audit log and the history on `main` show no change that all maintainers did not
+agree to; a stage from the run staged after the cancelled run completed is an incident.
+
 Settings the release depends on, checked by a maintainer after every change to them, by
 the approver of every release in `npm-publish` (the GitHub settings), and by the
 maintainer who approves on npm (the trusted publisher):
@@ -136,6 +148,21 @@ checks in `GOVERNANCE.md` (Releases) lets an attacker's version through. Each se
 change on GitHub is in the organization's audit log, and the scheduled check of
 published versions below still fails on a version without a release run or without an
 approval in `npm-publish`.
+
+Remaining risk of ending a release:
+
+- Denial of release: one maintainer, or one compromised maintainer account, can end
+  another maintainer's release. npm already lets any maintainer reject a stage. It costs
+  a patch version, because a rejected version number is never staged again, and it makes
+  nothing live. The notice before and the message after, with the cancelled run and the
+  record of each rejected stage, put it on record for the other maintainers.
+- Self-judged exemption: with two maintainers, the one who ends a release is usually the
+  one who approved its run in `npm-publish`, so they judge the incident exemption for
+  checks around their own approval. The exemption fails closed: it holds only if every
+  condition holds, a check they cannot do counts as failed, and a failure another
+  maintainer reports counts too. A rejected version that the published-versions check
+  reports as removed is pinned only through a pull request agreed by all maintainers that
+  names the rejection; until then the check fails on it.
 
 **Published-versions check.** The workflow
 [`.github/workflows/published-versions.yml`](../../.github/workflows/published-versions.yml)
