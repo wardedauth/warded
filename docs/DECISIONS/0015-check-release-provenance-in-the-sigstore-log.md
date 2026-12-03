@@ -21,7 +21,7 @@ every stage matched no run, which made every rejection a security incident.
 The staging step's log names both: npm prints the stage ID and the Sigstore transparency
 log entry of the provenance it signed in the job. The public Sigstore log shows that
 entry's certificate (issuer, signer workflow and ref, run invocation with attempt, commit,
-trigger, environment), but not the signed subject. After the approval, the published
+trigger, deployment environment, runner environment), but not the signed subject. After the approval, the published
 version's provenance names the same entry and a subject equal to the version's
 `dist.integrity`. The npm CLI shows a stage's ID (`npm stage list`) with an interactive
 login, which the runbook already needed to keep a rejected stage's tarball (`npm stage

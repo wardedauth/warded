@@ -58,8 +58,9 @@ release):
   `dist.integrity`; it names the release run attempt that staged the version, the workflow
   `release.yml` at the tag, and the signed commit. Its Sigstore bundle names the same
   transparency log entry that the staging step printed before the approval, and its signing
-  certificate names that workflow at the tag, the run attempt, the commit, and the
-  environment `npm-publish`.
+  certificate names that workflow at the tag, the run attempt, the commit, the runner
+  environment `github-hosted` (OID 1.3.6.1.4.1.57264.1.11), and the deployment environment
+  `npm-publish` (OID 1.3.6.1.4.1.57264.1.23).
 - O2: Before the approval, the registry's package document is unchanged: no new key in
   `versions` or `time`, `dist-tags` and `modified` as before.
 - O3: The publish time (`time` of the version) is the approval time, not the staging time.
@@ -436,9 +437,10 @@ Revision 2 (Simon, 2026-12-03, relayed: "Ja, alle A"):
 
 11. Before approving, the starter reads the provenance's signing certificate from the
     Sigstore transparency log entry that the attempt's staging step names, never from npm,
-    and checks its issuer, signer, run attempt, commit, trigger, environment, and time; no
-    entry, or a missing or differing field, means no approval. Amended (Simon, 2026-12-03,
-    relayed: "Ja, beide A"): the runner environment `github-hosted` is one of the fields.
+    and checks its issuer, signer, run attempt, commit, trigger, deployment environment,
+    runner environment, and time; no entry, or a missing or differing field, means no
+    approval. Amended (Simon, 2026-12-03, relayed: "Ja, beide A"): the runner environment
+    `github-hosted` is one of the fields.
 12. The entry binds to the stage through the attempt before the approval; after the
     approval, the starter checks that the published provenance names the same entry, and a
     different one is a security incident.
