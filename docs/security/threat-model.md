@@ -81,12 +81,17 @@ Maintainer who started the release ──approval on npm, two-factor authenticat
 **Trusted:** `.github/allowed_signers` on `main`, the root of trust, changed only through
 a pull request with a code owner's approval (ADR 0007); the signers' private keys;
 GitHub (runners, rulesets, environments) and the npm registry; the GitHub-owned actions,
-pinned to the commit their upstream tag names.
+pinned to the commit their upstream tag names; the public Sigstore transparency log as its
+search page shows an entry's signing certificate to the npm approver, whose signatures
+nobody verifies.
 
 **Untrusted:** the tag name (outside input, passed only through an environment variable,
 quoted); dependencies, development tools, and the third-party action that sets up pnpm
 (check and build jobs only); anything not on `main`; the build job's outputs, which the
-publish job checks against the tag from the release event.
+publish job checks against the tag from the release event; npm's output in the publish
+job's log (the stage ID and the transparency log index), which only points the npm
+approver to an entry whose certificate they check against the run on GitHub, while the
+shasum the job computes binds the stage to the run.
 
 **Not checked:** the package contents. The tarball check proves name, version, and
 archive form, not what `dist/` holds; the contents are trusted to the build job's frozen
@@ -152,6 +157,12 @@ checks in `GOVERNANCE.md` (Releases) lets an attacker's version through. Each se
 change on GitHub is in the organization's audit log, and the scheduled check of
 published versions below still fails on a version without a release run or without an
 approval in `npm-publish`.
+
+Remaining risk of the npm approval checks: npm shows a version's provenance only after
+the approval, so before it nobody compares the transparency log entry's signed
+subject with the staged tarball; the entry binds to the stage only through the release
+run attempt, and the starter's check after the approval detects a different entry only
+once the version is live. The certificate check trusts the Sigstore search page.
 
 Remaining risk of ending a release:
 

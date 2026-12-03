@@ -173,7 +173,8 @@ every rejection a security incident.
   the signer is `https://github.com/wardedauth/warded/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
   the run invocation names that run and attempt; the source commit is the signed commit;
   the trigger is `release`; the deployment environment (the certificate extension with OID
-  1.3.6.1.4.1.57264.1.23, shown in the test release) is `npm-publish`; and the entry was
+  1.3.6.1.4.1.57264.1.23, shown in the test release) is `npm-publish`; the runner
+  environment (OID 1.3.6.1.4.1.57264.1.11) is `github-hosted`; and the entry was
   integrated while that staging step ran. The certificate is never taken from npm. If the step's log
   names no entry, the entry cannot be opened, or a field is missing or differs, the starter
   does not approve.
@@ -203,7 +204,7 @@ every rejection a security incident.
   release run only if, besides the identification of the run and the shasum, its
   certificate, read from the entry the attempt's staging log names, passes every check of
   decision 11 for that run and attempt (issuer, signer, run invocation, commit, trigger,
-  environment, and time), and its stage ID equals the one in the attempt's log where the
+  deployment and runner environment, and time), and its stage ID equals the one in the attempt's log where the
   log has one. A differing field means no match. The certificate cannot be read when the log
   names no entry, the entry cannot be opened, or a field is missing; such a stage matches no
   run either. If the Sigstore log is unavailable, the maintainer
@@ -309,11 +310,11 @@ after the approval (decision 12).
   checklist section 13 asks whether the approver reads the certificate from the
   transparency log entry the staging attempt names, never from npm; ADR 0015 records
   decisions 11–14 and extends ADR 0013, which stays unchanged, as does ADR 0014. The threat
-  model does not change: it names neither the stage ID nor where the approver reads the
-  certificate, and its residual risk for the release path (a maintainer who approves
-  without the checks lets an attacker's version through) already covers checks that rest on
-  what a third party shows; the limits of these checks (L5, L6) are in this spec and
-  ADR 0015, as the limits of the starter's other checks are in the runbook.
+  model (section 3) names the public Sigstore log, as its search page shows a certificate,
+  among the trusted inputs, and npm's output in the publish job's log (stage ID, log index)
+  among the untrusted ones, used only to find the entry, with the shasum as the binding;
+  its remaining risk gains L5 and L6. (Amended with Simon's H1, 2026-12-03, relayed: "Ja,
+  beide A"; the draft kept the threat model unchanged.)
 
 Residual risk after this change, for the threat model: one compromised GitHub admin
 account can still run a changed workflow and stage a version, but it cannot make it live.
@@ -436,7 +437,8 @@ Revision 2 (Simon, 2026-12-03, relayed: "Ja, alle A"):
 11. Before approving, the starter reads the provenance's signing certificate from the
     Sigstore transparency log entry that the attempt's staging step names, never from npm,
     and checks its issuer, signer, run attempt, commit, trigger, environment, and time; no
-    entry, or a missing or differing field, means no approval.
+    entry, or a missing or differing field, means no approval. Amended (Simon, 2026-12-03,
+    relayed: "Ja, beide A"): the runner environment `github-hosted` is one of the fields.
 12. The entry binds to the stage through the attempt before the approval; after the
     approval, the starter checks that the published provenance names the same entry, and a
     different one is a security incident.
@@ -516,9 +518,10 @@ any workflow; packages other than `@warded/core`; prerelease tags.
   0014 say what the section Ending an abandoned release requires; ADR 0013 and the threat
   model are unchanged.
 - AC-11 (manual): `GOVERNANCE.md` (Releases), the security checklist (section 13), and ADR
-  0015 say what the section Provenance and stage ID requires; no check in the release
-  runbook relies on npm showing a stage ID or a signing certificate; ADRs 0013 and 0014 and
-  the threat model are unchanged.
+  0015 say what the section Provenance and stage ID requires, and the threat model
+  (section 3) what its Documents entry for revision 2 requires; no check in the release
+  runbook relies on npm showing a stage ID or a signing certificate; ADRs 0013 and 0014 are
+  unchanged.
 
 ## AC → test
 
@@ -598,4 +601,7 @@ entry, where it showed the run invocation with its attempt and the deployment en
   F7, O1–O4 as observed, the section Provenance and stage ID, decisions 11–14, the edge
   cases "Sigstore log unavailable", "No log entry in the staging log", and "Another log
   entry after the approval", L5, L6, AC-11, and the section Test release; changed: Approval
-  on npm, Published-versions check, A1, AC-6, AC-7, and Documents.
+  on npm, Published-versions check, A1, AC-6, AC-7, and Documents. Amended the same day
+  (Simon Kraus, relayed: "Ja, beide A"), from the security review of the runbook change:
+  the threat model names the new inputs and L5, L6 (Documents, AC-11), and the runner
+  environment joins the certificate fields (decision 11).

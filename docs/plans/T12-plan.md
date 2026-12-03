@@ -9,7 +9,7 @@ Spec: [`docs/specs/T12-staged-publishing.md`](../specs/T12-staged-publishing.md)
 | S1 — Stage instead of publish, runbook, threat model | AC-1, AC-2, AC-3, AC-4, AC-5 | `.github/workflows/release.yml`, `scripts/test/release-workflow.test.ts`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0013-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 250 | none |
 | S2 — Version 0.0.3 for the staged test release | AC-8, AC-9 | `packages/warded/package.json`, `packages/warded/src/index.ts`, `packages/warded/test/index.test.ts`, `scripts/test/release-version.test.ts` | standard | 10 | S1 merged |
 | S3 — Let other maintainers end an abandoned release | AC-10 | `GOVERNANCE.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0014-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 40 | S1 merged |
-| S4 — Check the provenance in the Sigstore log, not on npm | AC-11 | `GOVERNANCE.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0015-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 40 | S3 merged, AC-7 done |
+| S4 — Check the provenance in the Sigstore log, not on npm | AC-11 | `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0015-*`, `docs/DECISIONS/README.md`, `docs/specs/T12-*`, `docs/plans/T12-*` | deep | 40 | S3 merged, AC-7 done |
 
 AC-6 (the trusted publisher setting) is a maintainer's step after S1's merge and must be
 done before AC-7 starts. AC-7 (the release `0.0.3`) follows the merges of S2 and S3 and
@@ -62,7 +62,9 @@ entry after the approval, next to the starter's confirmation of the published-ve
 (not under "Approving on npm", so the abandoned-release incident rule does not ask for a
 check that needs the approval). "Ending an abandoned release" and the monthly look refer to these rules and change
 only where a word no longer fits. Checklist section 13 gets one question. The threat model
-stays as it is. Runbook text only: AC-11 is manual, and no test changes.
+(section 3) names the Sigstore log and npm's log output as inputs and gains L5 and L6 as
+remaining risk (amended with Simon's H1, 2026-12-03, relayed: "Ja, beide A"). Runbook
+text only: AC-11 is manual, and no test changes.
 
 ## Adapter
 
@@ -107,7 +109,8 @@ depends on S1 only; the `paths.deep` glob for the invariant test).
   the runbook reads the certificate from the Sigstore log entry the staging attempt names,
   checks that entry again after the approval, drops the stage ID check on npm, and says
   when a certificate cannot be read. The spec records AC-6 and AC-7. S1 to S3 are merged
-  and unchanged.
+  and unchanged. Amended the same day (Simon, relayed: "Ja, beide A"): S4 also changes the
+  threat model (section 3), from the security review of its runbook change.
 
 ## Decisions before delivery
 

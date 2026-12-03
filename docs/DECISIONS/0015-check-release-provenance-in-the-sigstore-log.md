@@ -58,7 +58,7 @@ does a certificate "not read" make a rejection an incident?
 
 The starter reads the certificate from the transparency log entry the attempt's staging
 step names, never from npm, and checks issuer, signer, run attempt, commit, trigger,
-environment, and time; without an entry or with a missing or differing field, there is no
+deployment and runner environment, and time; without an entry or with a missing or differing field, there is no
 approval. The entry binds to the stage through the attempt; after the approval, with the
 confirmation of the published-versions run, the starter checks that the published
 provenance names the same entry, and a different one is a security incident. No stage ID
@@ -73,7 +73,9 @@ means no match, and while the Sigstore log is unavailable the maintainer waits.
 
 Proposed by Simon Kraus on 2026-12-03: the recommendation above, in full ("Ja, alle A",
 relayed). For the release `0.0.3`, Simon had already decided the same day to check the
-certificate in the Sigstore log instead of on npm ("Ja, A").
+certificate in the Sigstore log instead of on npm ("Ja, A"). Amended the same day ("Ja,
+beide A", relayed): the runner environment is one of the fields, and the threat model names
+the new inputs.
 
 Accepted with the approval of all maintainers in the pull request that adds this ADR,
 without a comment period, because the project is before its first beta
@@ -86,6 +88,8 @@ without a comment period, because the project is before its first beta
   (Releases) gains the rules above in "Approving on npm", "Rejecting on npm", and
   "Checking published versions", and section 13 of the security checklist asks for them.
 - No check in the release runbook relies on npm showing a stage ID or a certificate.
+- The threat model names the Sigstore log, as its search page shows a certificate, as a
+  trusted input, and npm's output in the publish job's log as an untrusted pointer.
 - Before the approval, nobody compares the entry's signed subject with the staged tarball;
   the binding rests on the attempt, and a different entry is found only after the version
   is live. The certificate check trusts the Sigstore log as its public search shows it.
