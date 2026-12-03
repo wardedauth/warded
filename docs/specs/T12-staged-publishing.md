@@ -186,20 +186,25 @@ every rejection a security incident.
   version as `proven`, the starter checks on npmjs.com (the version's provenance) that its
   transparency log entry is the one checked before the approval (the same log index). If
   not, it is a security incident (`SECURITY.md`); the version is already live, so this
-  detects and does not prevent.
+  detects and does not prevent. This check belongs to the confirmation under "Checking
+  published versions", not to "Approving on npm": it needs the approval, so it is no check
+  that the maintainer who ends an abandoned release could do or fail.
 - **Stage ID (decision 13).** No check of the stage ID on npmjs.com. A maintainer who
   approves or rejects with the CLI uses the ID that `npm stage list` shows for the stage
   checked (F7), and where the attempt's staging log has a stage ID, the two are equal.
   Every rejection uses an interactive `npm login`, because the record needs the stage ID and
   `npm stage download` needs it; the login is logged out right after and followed by `npm
-  token list`, as for any manual login.
+  token list`, as for any manual login. npm shows no provenance of a staged version (O4,
+  F7), so the record's provenance is the transparency log entry that the matching attempt's
+  staging log names, with what its certificate shows, or that no attempt's log names one.
 - **Match and "cannot be read" (decision 14).** Under "Rejecting on npm", a stage matches a
   release run only if, besides the identification of the run and the shasum, its
-  certificate, read as under decision 11 from the entry the attempt's staging log names,
-  names that run, its attempt, `.github/workflows/release.yml`, and the signed commit, and
-  its stage ID equals the one in the attempt's log where the log has one. The certificate
-  cannot be read when the log names no entry, the entry cannot be opened, or a field is
-  missing; such a stage matches no run. If the Sigstore log is unavailable, the maintainer
+  certificate, read from the entry the attempt's staging log names, passes every check of
+  decision 11 for that run and attempt (issuer, signer, run invocation, commit, trigger,
+  environment, and time), and its stage ID equals the one in the attempt's log where the
+  log has one. A differing field means no match. The certificate cannot be read when the log
+  names no entry, the entry cannot be opened, or a field is missing; such a stage matches no
+  run either. If the Sigstore log is unavailable, the maintainer
   waits (a staged version is not live); a stage rejected before its entry could be read
   matches no run.
 
@@ -294,13 +299,19 @@ after the approval (decision 12).
   extends ADR 0013, which stays unchanged. The threat model does not change.
 - Revision 2: `GOVERNANCE.md` (Releases) says what the section Provenance and stage ID
   requires, in "Approving on npm" (the certificate from the Sigstore log, no stage ID on
-  npm, the check of the log entry after the approval) and "Rejecting on npm" (the CLI login
-  for the record, the match through the attempt's log entry, what "cannot be read" means);
+  npm), "Rejecting on npm" (the CLI login for the record, the stage ID and the provenance
+  in the record from `npm stage list` and the attempt's log entry, the match through that
+  entry, what "cannot be read" means), and "Checking published versions" (the check of the
+  log entry after the approval, with the starter's confirmation of the published-versions
+  run);
   checklist section 13 asks whether the approver reads the certificate from the
   transparency log entry the staging attempt names, never from npm; ADR 0015 records
   decisions 11–14 and extends ADR 0013, which stays unchanged, as does ADR 0014. The threat
   model does not change: it names neither the stage ID nor where the approver reads the
-  certificate.
+  certificate, and its residual risk for the release path (a maintainer who approves
+  without the checks lets an attacker's version through) already covers checks that rest on
+  what a third party shows; the limits of these checks (L5, L6) are in this spec and
+  ADR 0015, as the limits of the starter's other checks are in the runbook.
 
 Residual risk after this change, for the threat model: one compromised GitHub admin
 account can still run a changed workflow and stage a version, but it cannot make it live.
@@ -324,7 +335,12 @@ None stored. The job summary shows version, dist-tag, and SHA-1 shasum of the ta
 
 ## Edge cases
 
-- **Re-run after staging.** A re-run of a release run whose attempt staged the version
+- **Re-run after staging.** npm signs and logs the provenance before the upload (F1), so a
+  re-run whose staging fails still prints a transparency log entry of its own, naming the
+  re-run. The entry checked, and matched for a rejection, is the one in the staging log of
+  the attempt that staged the version: the attempt whose staging step ran at the stage's
+  date and, where it printed one, whose stage ID equals the stage's. A re-run's entry is
+  never that entry. A re-run of a release run whose attempt staged the version
   fails at staging (F5). The starter approves only a staged version whose shasum matches
   the summary of the attempt that staged it and concluded `success`.
 - **Staging accepted, attempt failed.** If npm accepted the stage but the attempt failed
@@ -423,8 +439,9 @@ Revision 2 (Simon, 2026-12-03, relayed: "Ja, alle A"):
     different one is a security incident.
 13. No stage ID check on npmjs.com. A CLI approval or rejection uses the ID `npm stage list`
     shows, equal to the attempt's log where it has one; every rejection uses the CLI login.
-14. A stage matches a run only if its certificate, read as in decision 11, names that run;
-    an entry that is missing, cannot be opened, or lacks a field means no match. While the
+14. A stage matches a run only if its certificate, read as in decision 11, passes every
+    check of decision 11 for that run; an entry that is missing, cannot be opened, lacks a
+    field, or has a differing field means no match. While the
     Sigstore log is unavailable, the maintainer waits.
 
 ## Assumptions and limits

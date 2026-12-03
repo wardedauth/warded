@@ -55,10 +55,12 @@ changes `GOVERNANCE.md` and needs the approval of all maintainers in its pull re
 0010), and ADR 0015 extends ADR 0013, which stays as it is, as does ADR 0014. In
 `GOVERNANCE.md` (Releases), "Approving on npm" and "Rejecting on npm" change as the spec's
 section Provenance and stage ID and its Documents require: the certificate bullet and the
-stage ID clause of "Approving on npm", the check of the log entry after the approval next
-to the confirmation of the published-versions run, and in "Rejecting on npm" the CLI login
-for the record, the match through the attempt's log entry, and what "cannot be read"
-means. "Ending an abandoned release" and the monthly look refer to these rules and change
+stage ID clause of "Approving on npm"; in "Rejecting on npm" the CLI login for the record,
+the stage ID and provenance in the record, the match through the attempt's log entry, and
+what "cannot be read" means; and under "Checking published versions" the check of the log
+entry after the approval, next to the starter's confirmation of the published-versions run
+(not under "Approving on npm", so the abandoned-release incident rule does not ask for a
+check that needs the approval). "Ending an abandoned release" and the monthly look refer to these rules and change
 only where a word no longer fits. Checklist section 13 gets one question. The threat model
 stays as it is. Runbook text only: AC-11 is manual, and no test changes.
 

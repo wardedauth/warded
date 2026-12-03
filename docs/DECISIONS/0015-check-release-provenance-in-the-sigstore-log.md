@@ -58,13 +58,15 @@ does a certificate "not read" make a rejection an incident?
 The starter reads the certificate from the transparency log entry the attempt's staging
 step names, never from npm, and checks issuer, signer, run attempt, commit, trigger,
 environment, and time; without an entry or with a missing or differing field, there is no
-approval. The entry binds to the stage through the attempt; after the approval, the starter
-checks that the published provenance names the same entry, and a different one is a
-security incident. No stage ID check on npmjs.com: a CLI approval or rejection uses the ID
-`npm stage list` shows, equal to the attempt's log where it has one, and every rejection
-uses the CLI login. A stage matches a run only if its certificate, read the same way,
-names that run; an entry that is missing, cannot be opened, or lacks a field means no
-match, and while the Sigstore log is unavailable the maintainer waits.
+approval. The entry binds to the stage through the attempt; after the approval, with the
+confirmation of the published-versions run, the starter checks that the published
+provenance names the same entry, and a different one is a security incident. No stage ID
+check on npmjs.com: a CLI approval or rejection uses the ID `npm stage list` shows, equal
+to the attempt's log where it has one, and every rejection uses the CLI login; the record
+of a rejected stage takes its provenance from the attempt's log entry. A stage matches a
+run only if its certificate, read the same way, passes every one of these checks for that
+run; an entry that is missing, cannot be opened, lacks a field, or has a differing field
+means no match, and while the Sigstore log is unavailable the maintainer waits.
 
 ## Decision
 
@@ -80,8 +82,8 @@ without a comment period, because the project is before its first beta
 
 - This extends ADR 0013; its decisions stay as they are, and so do those of
   [ADR 0014](0014-end-an-abandoned-release-without-its-starter.md). `GOVERNANCE.md`
-  (Releases) gains the rules above in "Approving on npm" and "Rejecting on npm", and
-  section 13 of the security checklist asks for them.
+  (Releases) gains the rules above in "Approving on npm", "Rejecting on npm", and
+  "Checking published versions", and section 13 of the security checklist asks for them.
 - No check in the release runbook relies on npm showing a stage ID or a certificate.
 - Before the approval, nobody compares the entry's signed subject with the staged tarball;
   the binding rests on the attempt, and a different entry is found only after the version

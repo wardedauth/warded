@@ -325,8 +325,9 @@ return { success: true }                   // after a delete that may have been 
 - Does the npm approver read the provenance's signing certificate from the Sigstore transparency
   log entry that the staging attempt's log names, never from npm, and refuse the approval when
   the entry is missing or a field is missing or differs? After the approval, is the published
-  provenance's log entry compared with the one checked? Does a stage whose entry cannot be read
-  match no run, and does no check rely on npm showing a stage ID or a certificate?
+  provenance's log entry compared with the one checked? Does a stage match a run only when its
+  entry passes every one of those checks, so a missing, unreadable, or differing entry matches
+  no run, and does no check rely on npm showing a stage ID, a certificate, or provenance?
 
 **Published-versions check** (`published-versions.yml`, `scripts/check-published-versions.*`,
 `scripts/published-versions.json`)
