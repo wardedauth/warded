@@ -45,10 +45,15 @@ Proposed by Simon Kraus on 2026-12-03: the recommendation above.
     [ADR 0016](0016-versioned-256-bit-tokens-hashed-with-sha-384.md);
   - password hashes: PHC strings (`$argon2id$v=19$m=…,t=…,p=…$<salt>$<hash>`); when the
     configured algorithm or parameters differ from the stored string, the password is
-    re-hashed after the next successful sign-in; a string whose parameters or output
-    length lie outside the bounds the password-hashing ADR sets is rejected;
+    re-hashed after the next successful sign-in. The password-hashing ADR fixes the list
+    of accepted PHC algorithms and the bounds of their parameters, salt, and output
+    length, and Warded verifies no password hash before it does; a string with another
+    algorithm or outside those bounds is rejected;
   - ciphertexts: the versioned envelope with a key ID of
     [ADR 0019](0019-encrypt-secrets-at-rest-with-aes-256-gcm.md).
+- Every stored credential also carries its registration time, which core sets when it
+  stores the credential (for an imported one, the time of the import); neither a plugin
+  nor an importer sets it. The grace setting of ADR 0018 depends on it.
 - A check takes the algorithm from the stored identifier, never from the request, and
   maps it to an implementation through a fixed list in code. An identifier that is
   unknown, or not accepted by the active policy

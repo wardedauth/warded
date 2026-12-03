@@ -63,11 +63,13 @@ Proposed by Simon Kraus on 2026-12-03: the recommendation above.
 - The policy is enforced at registration and at every assertion or token check, on the
   algorithm and on the key's parameters. A credential whose stored `alg` or key the policy
   does not accept is refused, unless an explicit grace setting admits it. The grace
-  setting names the algorithms it admits and the date it ends, and admits only a
-  credential whose stored registration time precedes the policy change; it never admits
-  anything else. A JOSE signature is verified with an algorithm the policy accepts and the
-  key is bound to; a header `alg` that differs, or `none`, is rejected. Every failure
-  denies.
+  setting names its entries in the same form as profile entries, the cut-off date of the
+  policy change, and the date it ends. Until that end, it admits only a credential that
+  matches one of its entries and whose stored registration time
+  ([ADR 0017](0017-algorithm-identifiers-in-stored-data.md)) precedes the cut-off; a
+  credential without a registration time is refused, and nothing else is admitted.
+- A JOSE signature is verified with an algorithm the policy accepts and the key is bound
+  to; a header `alg` that differs, or `none`, is rejected. Every failure denies.
 - A policy that names an algorithm the runtime cannot verify refuses to start
   ([ADR 0020](0020-ml-dsa-through-web-crypto-only.md)).
 
