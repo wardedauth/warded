@@ -69,21 +69,24 @@ that no single person or company can stall or capture it.
   abandoned (see "Ending an abandoned release"). The release run ends before the approval
   on npm, so the end of the run does not end the release, and neither does a run that
   failed before staging (see the next item). The next release starts only after that.
-- **Re-running a release run.** A run failed before staging when an attempt concluded as
-  failed or cancelled and no attempt started its staging step ("Stage on npm"); its
-  release stays in progress ([ADR 0021](docs/DECISIONS/0021-re-run-a-release-run-that-failed-before-staging.md)).
+- **Re-running a release run.** A run failed before staging when an attempt concluded
+  without success (failed, cancelled, or timed out) and no attempt started its staging
+  step ("Stage on npm"); its release stays in progress ([ADR 0021](docs/DECISIONS/0021-re-run-a-release-run-that-failed-before-staging.md)).
   Only the maintainer who started the release re-runs its run, only with "Re-run all
   jobs" (never "Re-run failed jobs" or a single job), and only if every attempt so far
-  was started by them and failed or was cancelled before its staging step for a cause
-  outside the checks, as the attempt's log shows it: a network, registry, or artifact
-  service error, a runner failure, or a timeout outside a check step (in the tag fetch, an
-  action's setup, the artifact upload or download, or the runner). A check fails when it
-  reports what it checks as wrong: the tag check, the listing of release changes, the
-  install, lint, typecheck, tests, build and pack, the tarball check, the npm version
-  check, or a deployment rejected in `npm-publish`; a timeout during a check step is a
-  failed check. A deployment waiting in `npm-publish` without a review request leaves no
-  log: before cancelling the run, the starter tells all maintainers the run, the attempt,
-  and that no review request appears, and that message records the cause.
+  was started by them and ended without success before its staging step for a cause
+  outside the checks, as the attempt's log, or for a waiting deployment the message
+  below, shows it: a network, registry, or artifact service error, a runner failure, a
+  timeout outside a check step (in an action's setup, the artifact upload or download,
+  or the runner), or a deployment waiting in `npm-publish` without a review request. A
+  check fails when it reports what it checks as wrong: the tag check, the listing of
+  release changes, the install, lint, typecheck, tests, build and pack, the tarball
+  check, the npm version check, or a deployment rejected in `npm-publish`; a timeout
+  during a check step, the step that fetches and checks the tag included, is a failed
+  check. A deployment waiting without a review request leaves no log: before cancelling
+  the run, the starter tells all maintainers the run, the attempt, and that no review
+  request appears, and that message records the cause; the approver confirms that none
+  reached them.
   - Otherwise (a failed check, a cause neither the log nor that message shows, or GitHub
     refusing a re-run), the starter ends the release as abandoned (see "Ending an
     abandoned release") and tells all maintainers the release, its version, the run, the
@@ -122,11 +125,11 @@ that no single person or company can stall or capture it.
   those files on `main`, was agreed by all maintainers; and the required settings below
   are unchanged (organization audit log). The listing runs from the tagged commit, so
   the history on GitHub is the reference. For an attempt after the first, the approver
-  also checks that the starter started it and every earlier attempt, that the release has
-  not ended, and that every earlier attempt failed before its staging step for a cause
-  outside the checks, as its log, or the starter's message for a waiting deployment,
-  shows it. If anything does not match, the approver rejects the deployment and tells the
-  other maintainers.
+  also checks that the starter started it and every earlier attempt, that the check and
+  build jobs ran in it, that the release has not ended, and that every earlier attempt
+  ended without success before its staging step for a cause outside the checks, as its
+  log, or the starter's message for a waiting deployment, shows it. If anything does not
+  match, the approver rejects the deployment and tells the other maintainers.
 - **Approving on npm.** The maintainer who started the release approves on npmjs.com
   (the package's staged versions). An approval with `npm stage approve` needs an
   interactive `npm login`, which is logged out right after and followed by `npm token
@@ -147,8 +150,8 @@ that no single person or company can stall or capture it.
     by the other maintainer. A run or attempt under the same tag name alone does not
     count;
   - the attempt that staged the version was started by the starter (its triggering actor
-    on GitHub), and every earlier attempt of the run failed or was cancelled before its
-    staging step started;
+    on GitHub), its check, build, and publish jobs all ran in it, and every earlier
+    attempt of the run ended without success before its staging step started;
   - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
     npm does not show the stage ID on npmjs.com, so an approval with `npm stage approve`
     uses the ID that `npm stage list` shows for this stage, and where that attempt's

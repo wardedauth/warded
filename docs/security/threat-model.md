@@ -146,8 +146,8 @@ maintainer who approves on npm (the trusted publisher):
   approving code-owner review for the paths in `.github/CODEOWNERS`, given after the
   last push; no force pushes, no deletion, an empty bypass list;
 - environment `npm-publish`: the maintainers are the required reviewers, the person who
-  started the run cannot approve it, administrators cannot bypass it, and only `v*` tags
-  can deploy to it;
+  started the run attempt or the initial run (which one GitHub blocks is not documented)
+  cannot approve it, administrators cannot bypass it, and only `v*` tags can deploy to it;
 - npm: the trusted publisher of `@warded/core` is `wardedauth/warded`, workflow
   `release.yml`, environment `npm-publish`, set only after the environment is
   protected; no other trusted publisher exists for any `@warded` package. Its only
@@ -236,6 +236,13 @@ job summary, and the script sends the token only to `api.github.com`. Its limits
   only renamed. Even with the workflow unchanged, its guard names the pinned repository
   ID, so in a recreated repository the job is skipped and fails nothing. The audit log
   remains the check for a deleted repository.
+- L5: only the runbook limits re-runs of a release run to its starter; any account with
+  write access can re-run one. If GitHub blocks only the user who started the current
+  attempt, a re-run by another maintainer lets the starter approve the deployment
+  themself, and the check, which compares the approver with the attempt's triggering
+  actor, passes it. That takes actions from both maintainers' accounts, as any release
+  does; the run's attempts on GitHub, which the npm approval checks, and the audit log
+  remain the checks for it.
 
 **Signature algorithms of the release path.** Release tags are signed with Ed25519 SSH
 keys; npm provenance uses an ephemeral ECDSA P-256 key certified by Sigstore's Fulcio
