@@ -25,4 +25,4 @@ New decisions go through the process for significant changes in [GOVERNANCE.md](
 | [0018](0018-algorithm-policy-for-passkeys-and-jose.md) | Algorithm policy for passkeys and JOSE | accepted |
 | [0019](0019-encrypt-secrets-at-rest-with-aes-256-gcm.md) | Encrypt secrets at rest with AES-256-GCM | accepted |
 | [0020](0020-ml-dsa-through-web-crypto-only.md) | ML-DSA through Web Crypto only | accepted |
-| [0021](0021-re-run-a-release-run-that-failed-before-staging.md) | Re-run a release run that failed before staging | proposed |
+| [0021](0021-re-run-a-release-run-that-failed-before-staging.md) | Re-run a release run that failed before staging | accepted |

@@ -1,5 +1,5 @@
 # 0021 — Re-run a release run that failed before staging
-Date: 2026-12-04 · Status: proposed
+Date: 2026-12-04 · Status: accepted
 
 ## Context
 
@@ -78,7 +78,8 @@ relayed). The approver's check of earlier attempts, the starter's report of a wa
 deployment, and the cancelling of an attempt after the end or by a wrong re-runner came
 from the review of the specification and are accepted with it.
 
-To be accepted with the approval of all maintainers in the pull request that adds this ADR
+Accepted with the approval of all maintainers in the pull request that adds this ADR,
+without a comment period, because the project is before its first beta
 ([ADR 0010](0010-decide-significant-changes-by-phase.md)).
 
 ## Consequences
