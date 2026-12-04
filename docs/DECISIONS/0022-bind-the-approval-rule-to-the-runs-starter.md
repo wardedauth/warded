@@ -14,7 +14,7 @@ The runbook (`GOVERNANCE.md`, Releases) says that only the maintainer who starte
 release re-runs its run ([ADR 0021](0021-re-run-a-release-run-that-failed-before-staging.md))
 and that the other maintainer approves. GitHub does not enforce who re-runs: any account
 with write access, a workflow token, or an app with `actions: write` can re-run a run. The
-re-run attempt then has a triggering actor other than the run's actor. A run started by a
+re-run attempt then has a triggering actor other than the run's starter. A run started by a
 bot or an app has that bot or app as its actor. Which user "Prevent self-reviews" blocks on
 a re-run is not documented. GitHub's record of a run attempt carries `actor` and
 `triggering_actor`, each with a numeric ID; the first attempt's triggering actor is the

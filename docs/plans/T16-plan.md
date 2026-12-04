@@ -15,8 +15,11 @@ then green. In the script, rule 3 also reads `actor.id` from the run attempt rec
 first attempt's record for the run's starter,
 `readPins` accepts and checks `maintainers`, and rule 4 checks the three parts in the
 spec's order, with the spec's reasons. The pin file gains the two maintainers, with their
-IDs read from the GitHub API. The test fixtures pin maintainers. One test reads the real
-pin file against the recorded `0.0.2` data (AC-1).
+IDs read from the GitHub API. The test fixtures pin maintainers. The recording
+`scripts/test/check-published-versions.release.json` gains attempt 1 of run 46670960877,
+read with `gh api repos/wardedauth/warded/actions/runs/46670960877/attempts/1` and trimmed
+like the attempt-2 record; the test's expected request list gains its URL. One test reads
+the real pin file against the recorded `0.0.2` data (AC-1).
 
 The slice carries the spec, this plan, and ADR 0022 into `main`. Changing `GOVERNANCE.md`
 is a significant change and needs the approval of all maintainers in this pull request

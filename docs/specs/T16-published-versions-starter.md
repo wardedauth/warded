@@ -43,10 +43,16 @@ history), read on 2026-12-04:
 - G3: Whether "Prevent self-reviews" blocks the user who started the current attempt or the
   initial run is not documented. The check does not depend on it (decision 3).
 
-Observed on 2026-12-04 with `gh api` and the npm registry: `0.0.2` (run 46670960877,
-attempt 2) and `0.0.3` (run 47100826174, attempt 1) both have `actor` and
-`triggering_actor` `skraus2` (ID 64831402, `User`) and one approval in `npm-publish` by
-`LucaGruillich` (ID 123875400). Both pass the new rule.
+Observed on 2026-12-04 with `gh api` and the npm registry:
+
+- O1: `0.0.2` (run 46670960877, attempt 2) and `0.0.3` (run 47100826174, attempt 1) both
+  have `actor` and `triggering_actor` `skraus2` (ID 64831402, `User`) and one approval in
+  `npm-publish` by `LucaGruillich` (ID 123875400). Attempt 1 of run 46670960877 has
+  `actor` and `triggering_actor` `skraus2` too. Both versions pass the new rule.
+- O2: the attempt record is per attempt: attempt 1 of run 46670960877 reports `run_attempt`
+  1 and conclusion `cancelled`, attempt 2 reports conclusion `success`. No run of this
+  repository has attempts started by different users, so which user each field names after
+  such a re-run is not observed (A3).
 
 ## Behaviour
 
@@ -159,14 +165,14 @@ maintainers.
 
 ## Edge cases
 
-- **Re-run by the starter** (as `0.0.2`): the triggering actor equals the actor, and the
-  version is proven when the other maintainer approved.
+- **Re-run by the starter** (as `0.0.2`): the attempt's triggering actor and `actor` equal
+  the run's starter, and the version is proven when the other maintainer approved.
 - **Re-run by another maintainer, a non-maintainer, a workflow token, or an app:** the
-  attempt's triggering actor differs from the run's actor, so the version is not proven,
+  attempt's triggering actor differs from the run's starter, so the version is not proven,
   whoever approved.
-- **Run started by a bot or an app** (a release published with its token): the actor is
-  not pinned, so the version is not proven, even when attempt and run match and a
-  maintainer approved.
+- **Run started by a bot or an app** (a release published with its token): the run's
+  starter is not pinned, so the version is not proven, even when every attempt was started
+  by it and a maintainer approved.
 - **Approval only by the starter, by an unpinned user, for another environment, or only
   rejections:** not proven.
 - **An approval by a pinned maintainer and a rejection by another user:** proven, as
@@ -204,6 +210,13 @@ all three parts of rule 4 hold.
 - A2: the check detects and does not prevent. A version that fails rule 4 is already live
   when it is reported, and every `not proven` result is a security incident
   (`GOVERNANCE.md`).
+- A3: the run's starter is read from two sources: the first attempt's record, which is per
+  attempt (O2), and the `actor` field, which the contexts documentation defines as the
+  user who started the initial run (G1). Part 1 refuses a re-run by another user if either
+  holds. Only if neither held would it accept the re-runner as the starter; even then,
+  parts 2 and 3 still require a pinned re-runner and another pinned maintainer as the
+  approver. Not observed with different users (O2); the slice's test cannot show it
+  either.
 
 ## Out of scope
 
@@ -230,18 +243,18 @@ all three parts of rule 4 hold.
 
 ## Acceptance criteria
 
-- AC-1: A version whose publishing attempt was started by the run's actor, a pinned
+- AC-1: A version whose publishing attempt was started by the run's starter, a pinned
   maintainer, and whose run holds an approval in `npm-publish` by another pinned
-  maintainer is proven. The recorded data of `0.0.2` passes with the maintainers pinned in
-  `scripts/published-versions.json`.
+  maintainer is proven. The recorded data of `0.0.2`, with its attempt 1 recorded as well
+  (O1), passes with the maintainers pinned in `scripts/published-versions.json`.
 - AC-2: A version whose publishing attempt's triggering actor differs from the run's
   starter (another maintainer, an unpinned user, or a bot) is not proven, also when another
   pinned maintainer, or the run's starter, approved; so is one whose attempt's `actor`
   differs from the first attempt's triggering actor, whichever of the two fields the
   attacker's re-run changes.
-- AC-3: A version whose run's actor is not a pinned maintainer (a bot, an app, or an
-  unpinned user) is not proven, also when attempt and run match and a pinned maintainer
-  approved.
+- AC-3: A version whose run's starter is not a pinned maintainer (a bot, an app, or an
+  unpinned user) is not proven, also when the first attempt's and the publishing attempt's
+  triggering actor and `actor` all name that starter and a pinned maintainer approved.
 - AC-4: A version whose run has no approval, only rejections, an approval for another
   environment, or approvals only by the starter or by unpinned users is not proven. The
   IDs decide, not the logins.
