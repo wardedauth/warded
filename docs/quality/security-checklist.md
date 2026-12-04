@@ -264,8 +264,9 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
 - With the grace setting on, a credential registered after the cut-off date, one with an
   algorithm or key the setting does not name, one without a registration time, and any
   credential after the end date are refused.
-- A PHC string with an unknown algorithm, or with parameters or output length outside the bounds,
-  is rejected and never verified with a default algorithm.
+- A PHC string with an unknown algorithm, or with a parameter, salt length, or output length
+  outside the bounds in code (one named test value beyond each bound), is rejected and never
+  verified with a default algorithm.
 - Ciphertext with an unknown version or key ID is rejected; a ciphertext moved to another row or
   purpose (associated data mismatch) fails to decrypt; neither returns plain text.
 - A policy that needs ML-DSA refuses to start on a runtime without it.
