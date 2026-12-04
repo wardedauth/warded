@@ -37,9 +37,13 @@ release ends instead, how is its version released?
    stays in progress; every attempt is started by the starter, so the other maintainer stays
    the approver in `npm-publish` and the undocumented self-review detail does not matter. A
    failed check still ends the release. Needs one more check before the approval on npm
-   (who started the attempt that staged).
-3. **Re-run by any maintainer.** With two maintainers, a re-run by the other one leaves no
-   one who may approve the deployment: GitHub blocks them, the runbook blocks the starter.
+   (who started the attempt that staged), and one by the approver in `npm-publish` (the
+   causes of the earlier attempts), so the starter does not judge a failure alone.
+3. **Re-run by any maintainer.** GitHub blocks either the user who started the attempt or
+   the one who started the initial run; which one is not documented. In the first case,
+   with two maintainers, a re-run by the other one leaves no one who may approve the
+   deployment, because the runbook blocks the starter; in the second, the re-runner could
+   approve their own attempt.
 4. **Release the same version again under a new tag.** Deleting or moving `vX.Y.Z` needs the
    admin bypass of the tag ruleset and breaks the check that the tag object is the one the
    starter shared before the push.
@@ -51,12 +55,15 @@ Option 2, with the next patch version after a release that ended without an appr
 - The release stays in progress; only its starter re-runs its run, with "Re-run all jobs".
 - A re-run is allowed only if no attempt started its staging step and each failure's cause,
   as its log shows it, lies outside the checks (network, registry, runner, timeout, or a
-  deployment waiting without a review request, which the starter cancelled). A failed check
-  or a cause the log does not show ends the release; an attempt whose staging step started
-  keeps the existing rules.
+  deployment waiting without a review request, which the starter reports to all
+  maintainers before cancelling it). A failed check or a cause neither the log nor that
+  report shows ends the release; an attempt whose staging step started keeps the existing
+  rules. For an attempt after the first, the approver in `npm-publish` checks the earlier
+  attempts before approving.
 - No window of its own: the starter re-runs or ends the release; ADR 0014 covers a silent
-  starter. A run is never re-run after its release ended; a stage from such a re-run is an
-  incident and never approved.
+  starter, who ends a release as abandoned when they do not re-run it. A run is never
+  re-run after its release ended; such an attempt, or one started by anyone but the
+  starter, is cancelled, and a stage from it is never approved.
 - Before approving on npm, the starter checks that they started the attempt that staged,
   and that every earlier attempt failed before its staging step.
 - A version whose release ended without an approval is never staged again; the next release
@@ -65,7 +72,9 @@ Option 2, with the next patch version after a release that ended without an appr
 ## Decision
 
 Proposed by Simon Kraus on 2026-12-04: the recommendation above, in full ("Ja, alle A",
-relayed).
+relayed). The approver's check of earlier attempts, the starter's report of a waiting
+deployment, and the cancelling of an attempt after the end or by a wrong re-runner came
+from the review of the specification and are accepted with it.
 
 To be accepted with the approval of all maintainers in the pull request that adds this ADR
 ([ADR 0010](0010-decide-significant-changes-by-phase.md)).
