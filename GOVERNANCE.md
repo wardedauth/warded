@@ -87,7 +87,8 @@ that no single person or company can stall or capture it.
   the signed release tag after the approval" in `publish`): a timeout, a cancellation, a
   runner failure, or any other failure during such a step is a failed check, except a
   transport error: git's error in the log, before the tag check started, shows that git
-  could not reach GitHub or read its answer (a network, DNS, TLS, or HTTP server error).
+  could not reach GitHub or read its answer (a network, DNS, TLS, or HTTP 5xx error; an
+  answer such as "repository not found" or an access error is not one).
   Git reporting that the release tag or `main` does not exist is a failed check, and a
   missing release tag is also a security incident ([SECURITY.md](SECURITY.md)): no `v*`
   tag is ever deleted. A deployment waiting without a review

@@ -21,7 +21,8 @@ runbook change: "Ja, danach ändern".
 
 1. The exception covers only a transport error: the log shows git's error, before the
    tag check started, that git could not reach GitHub or read its answer (a network,
-   DNS, TLS, or HTTP server error).
+   DNS, TLS, or HTTP 5xx error; an answer such as "repository not found" or an access
+   error is not one).
 2. Every other failure of the fetch is a failed check, in particular git reporting that
    a ref it fetches (the release tag or `main`) does not exist, or refusing the ref.
 3. A release tag that git reports as missing is also a security incident
@@ -34,7 +35,7 @@ Proposed runbook text, replacing the end of the sentence on the shared step:
 > … a timeout, a cancellation, a runner failure, or any other failure during such a step
 > is a failed check, except a transport error: git's error in the log, before the tag
 > check started, shows that git could not reach GitHub or read its answer (a network,
-> DNS, TLS, or HTTP server error). Git reporting that the release tag or `main` does not
+> DNS, TLS, or HTTP 5xx error). Git reporting that the release tag or `main` does not
 > exist is a failed check, and a missing release tag is also a security incident
 > ([SECURITY.md](SECURITY.md)): no `v*` tag is ever deleted.
 
