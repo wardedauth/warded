@@ -2,7 +2,8 @@
 
 Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen", with the review
 changes: the run's starter from the first attempt plus `actor`, an emeritus maintainer
-pinned while fewer than two remain, decision 4 covering all three tag steps; budget 110)
+pinned while fewer than two remain, decision 4 covering all three tag steps; budget
+110); revision 1 (2026-12-04, see Revisions)
 
 ## Goal
 
@@ -128,6 +129,7 @@ exists, so a missing first attempt is a source error, not a finding.
   cancellation, a runner failure, or any other failure during such a step is a failed
   check. The one exception is a fetch error that the log shows as git's error before the
   tag check started. "In the tag fetch" leaves the list of timeouts outside a check step.
+  Revised by T17 (see Revisions).
 
 ### Documents
 
@@ -245,6 +247,7 @@ all three parts of rule 4 hold.
 4. Fail closed for the shared step: a timeout or other failure in the step that fetches
    and checks the tag is a failed check, except a fetch error the log shows before the
    tag check started. Runbook text only. This revises the T15 sentence on the tag fetch.
+   Revised by T17 (see Revisions).
 
 ## Acceptance criteria
 
@@ -289,3 +292,11 @@ all three parts of rule 4 hold.
 | AC-6 | same file, "fails closed on a missing field" (`actor.id`, the first attempt) and "fails closed when the repository or the pin file cannot be read" (broken `maintainers`) |
 | AC-7 | manual (Simon, in the pull request) |
 | AC-8 | manual (a maintainer, after the merge) |
+
+## Revisions
+
+- Revision 1 (2026-12-04, accepted the same day, Simon Kraus, relayed: "Ja, angenommen"):
+  [T17](T17-vanished-release-tag.md) narrows the exception of decision 4 to a transport
+  error, where git could not reach GitHub or read its answer. Git reporting that the
+  release tag or `main` does not exist is a failed check, and a missing or moved release
+  tag is also a security incident. Decision 4 and the runbook item above are kept as history.
