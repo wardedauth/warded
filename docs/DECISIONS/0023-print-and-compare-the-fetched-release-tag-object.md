@@ -90,7 +90,7 @@ maintainers, and `accepted` from then on.
 
 - The `ls-remote` comparison stays; the tag lines add what each tag step actually
   checked. The `main` line is for the incident record; no runbook check compares it.
-- The starter shares the full tag object ID, not an abbreviation.
+- The starter shares the full tag object ID from `git rev-parse refs/tags/vX.Y.Z` (the exact ref), not an abbreviation.
 - The printed IDs come from the script on the run's commit, so they are only as
   trustworthy as that commit; the approver's check that it is the tagged commit on `main`
   carries that, as for the tag check itself.
