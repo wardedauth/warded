@@ -236,7 +236,9 @@ all three parts of rule 4 hold.
 1. Rule 4 requires: the attempt's triggering actor equals the run's actor; that user is
    in a pinned list of maintainers (`maintainers` in `scripts/published-versions.json`);
    and the approver is another pinned maintainer. A maintainer leaves the pins under the
-   rule for retiring a signing key.
+   rule for retiring a signing key. The accepted spec takes "the run's actor" as the run's
+   starter, the first attempt's triggering actor, and requires the attempt's `actor` to
+   equal it too (Status; Behaviour, Rule 4).
 2. A neutral public issue tracks the hardening, without an attack scenario; Simon opens
    it.
 3. GitHub's blocking behaviour on a re-run is not described beyond "not documented".
