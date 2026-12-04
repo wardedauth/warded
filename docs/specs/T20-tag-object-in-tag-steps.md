@@ -1,0 +1,242 @@
+# T20 — Print the fetched tag object in each tag step of the release workflow
+
+Status: draft (2026-12-04), waiting for acceptance (H1)
+
+## Goal
+
+Each tag step of the release workflow prints the tag object it fetched and the `main`
+commit it checks against before the tag check runs, and the runbook compares that tag
+object with the one the starter shared before the push.
+
+## Context
+
+Tracked in [issue #36](https://github.com/wardedauth/warded/issues/36); the slice's pull
+request closes it. Simon Kraus chose this feature on 2026-12-04: "#36 release.yml
+(Empfohlen)".
+
+Each job of `release.yml` has one tag step ("Verify the signed release tag" in `check`
+and `build`, "Verify the signed release tag after the approval" in `publish`). It checks
+the tag's form, fetches `refs/tags/vX.Y.Z` and `main`, and runs
+`scripts/verify-release-tag.sh "$TAG" refs/remotes/origin/main`. The log shows git's
+error or the script's reason, but not which tag object git fetched.
+
+The runbook (`GOVERNANCE.md`, Releases) has the starter note the tag object
+(`git rev-parse vX.Y.Z`) and share it with the other maintainers before the push, and
+compares it with the tag on GitHub (`git ls-remote`) only later. A tag that is moved or
+deleted while a run goes on and restored before that comparison leaves no trace: the log
+shows a failed check, `ls-remote` shows the shared object, and the release ends as
+abandoned without an incident. With the fetched tag object in the log of every tag step,
+the comparison reads what each step actually checked.
+
+## Behaviour
+
+### The tag check prints what it checks (decisions 1 and 2)
+
+`scripts/verify-release-tag.sh` prints two lines to standard output before any check of
+the tag object:
+
+1. Right after it resolves `refs/tags/TAG` exactly (as today, `git show-ref --verify`):
+   `release tag check: refs/tags/TAG is TYPE ID`, where `ID` is the full object ID the
+   ref points to (the ID `git rev-parse vX.Y.Z` prints for that ref) and `TYPE` is git's
+   type of that object (`tag` for an annotated tag, `commit` for a lightweight tag).
+2. Right after it resolves `MAIN_REF` exactly and peels it to a commit:
+   `release tag check: MAIN_REF is commit ID`, with `MAIN_REF` as passed
+   (`refs/remotes/origin/main` in the workflow) and the full commit ID.
+
+Example for an accepted tag:
+
+```
+release tag check: refs/tags/v0.0.4 is tag 0123…(full ID)
+release tag check: refs/remotes/origin/main is commit 4567…(full ID)
+release tag check: v0.0.4 may be released
+```
+
+To print both lines first, the script resolves `MAIN_REF` right after the tag ref,
+before it checks the tag object's type and name; the checks themselves, their order
+among each other, and their reasons stay as they are. The lines carry only ref names,
+object IDs, and git's object type: the tag name has passed the form check before, and
+nothing from the tag object's content (tagger, message, signature) is printed, so a tag
+message cannot write to the log or issue a workflow command.
+
+When resolving fails, the script fails as today and prints what it resolved so far:
+
+- a name that is not `vX.Y.Z`, or no ref `refs/tags/TAG`: no line;
+- `MAIN_REF` that is not a full ref name, is missing, or does not peel to a commit: the
+  tag line only.
+
+`release.yml` stays unchanged: each tag step runs the script after the fetch, so each
+prints the lines (decision 1). Standard error keeps only the reasons; the success line
+stays on standard output.
+
+### Runbook (`GOVERNANCE.md`, Releases; decision 3)
+
+A *tag line* is the line `release tag check: refs/tags/vX.Y.Z is …` in the log of a tag
+step. It *shows the shared tag object* when it names type `tag` and exactly the ID the
+starter shared before the push.
+
+- **Starting a release:** the starter shares the full ID that `git rev-parse vX.Y.Z`
+  prints, not an abbreviation.
+- **Before approving** (approver in `npm-publish`): the tag lines of the tag steps in
+  `check` and `build` of the attempt show the shared tag object. For an attempt after the
+  first, so do the tag lines of every earlier attempt of the run.
+- **Approving on npm** (starter): the tag lines of all three tag steps in the attempt
+  that staged the version, and of every earlier attempt of the run, show the shared tag
+  object.
+- **Re-running a release run:** after a failed check in a tag step and before the release
+  ends, the starter reads the tag line of every tag step of every attempt of the run, in
+  addition to the `ls-remote` comparison of today. A tag line that names another type or
+  ID is a security incident ([SECURITY.md](../../SECURITY.md)), whatever `ls-remote`
+  shows later; the report names the run, the attempt, the step, and the tag line.
+- In every item above, a tag line that does not show the shared tag object means the
+  check does not match: the approver rejects the deployment, the starter does not approve
+  on npm, and the mismatch is a security incident.
+- A tag step whose log has no tag line failed before the script resolved the tag (a fetch
+  error or a missing ref); the rules of today for such a step stay as they are.
+- The main line is for the record: the incident report quotes it, and no runbook check
+  compares it.
+
+### Runbook: a deployment waiting without a review request (decision 4)
+
+In "Re-running a release run", before the approver confirms that no review request
+reached them, the approver reads the run's pending deployments with
+`gh api repos/wardedauth/warded/actions/runs/<run>/pending_deployments`, and the
+starter's message to all maintainers records what the call returned for `npm-publish`
+(listed or not; its reviewers; `current_user_can_approve` for the approver). The rest of
+that item, and who decides whether the cause is shown, stay as they are.
+
+GitHub's documentation (REST "Get pending deployments for a workflow run", read on
+2026-12-04): the call lists the environments of a run that wait for protection rules,
+each with `reviewers` and `current_user_can_approve`; anyone with read access may call
+it. The documentation does not say what an empty list means.
+
+Open question Q1 (for H1): when the call lists `npm-publish` and says the approver can
+approve, should the approver review the deployment as usual instead of confirming, and
+nothing is cancelled? Recommendation: yes. The request exists, so the waiting has no
+cause outside the checks.
+
+### Documents
+
+- `GOVERNANCE.md`, Releases: the items above. "Checks" names the tag line.
+- Threat model (section 3): the tag check prints the fetched tag object and the `main`
+  commit, and the runbook compares the tag object with the shared one at both approvals
+  and after a failed tag check. The printed IDs come from the script on the run's commit,
+  which the approver checks is the tagged commit on `main`, the same limit as for the tag
+  check itself.
+- `docs/quality/security-checklist.md`, section 13: the tag-check question asks whether
+  the tag check prints the fetched tag object and the `main` commit before any check,
+  from git only, and whether the runbook compares the tag object with the shared one.
+- ADR 0023 records decisions 1 to 3. Decision 4 is runbook text only and is recorded here.
+- Spec T17: no change. Its out-of-scope item on `release.yml` and the scripts stays as
+  history; this spec is the later task it left open.
+
+## Permissions
+
+None change. The workflow, its jobs, their tokens, and the environment `npm-publish` stay
+as they are. The pending-deployments call needs read access only.
+
+## Data
+
+None. The lines go to the job log only, not to the job summary (decision 2).
+
+## Edge cases
+
+- **Lightweight tag:** the tag line names type `commit` and the commit ID; the check
+  fails as today ("not an annotated tag"). It does not show the shared tag object.
+- **Tag object of another name:** the tag line names its ID; the check fails as today.
+- **Tag moved to another signed tag object by an allowed signer:** every check passes,
+  but the tag line names another ID than the shared one; the approver rejects, or the
+  starter does not approve on npm, and it is an incident.
+- **Tag deleted and restored during the run:** the tag step of the deleted interval
+  fails in the fetch with git's error and has no tag line (a missing release tag is an
+  incident today); a later step prints the shared ID again.
+- **Tag repointed before `check` and restored afterwards:** the tag line of `check` names
+  the other object, so the incident shows in the log, also when `ls-remote` later shows
+  the shared object.
+- **`main` missing or not a full ref name:** the tag line only, then the failure as
+  today.
+- **The starter shared an abbreviated ID:** the comparison uses the full ID from the
+  starter's own `git rev-parse vX.Y.Z`; the runbook asks for the full ID to be shared.
+- **A re-run after a transport error:** the failed step has no tag line; the re-run's
+  tag lines are compared like the others.
+- **Local run of the script:** prints the same lines; nothing depends on that.
+
+## Error handling
+
+Fail closed, as today. Printing does not change any exit status: a failed resolution
+fails the script with today's reason, and a failed `git cat-file -t` fails it (under
+`set -e`, before any check passes). No printed line counts as a pass.
+
+## Assumptions and limits
+
+- A1: the script and the workflow run from the run's commit. A changed copy of the
+  script on a commit outside `main` could print anything; the approver's check that the
+  run's commit is the tagged commit on `main` carries that, as for the tag check today.
+- A2: the comparison is done by people, from the log. A maintainer who does not read the
+  tag line misses a mismatch; the published-versions check does not read it.
+- A3: GitHub keeps run logs for a limited time (90 days by default); the comparisons run
+  while the release is in progress.
+
+## Out of scope
+
+- Any change to `release.yml`, the rulesets, the environment `npm-publish`,
+  `.github/allowed_signers`, or npm settings (decision 1).
+- A mechanical comparison of the tag object between jobs (passing it as a job output);
+  decision 3 chose the runbook comparison.
+- Printing the tagged commit, the tag object's content, or anything in the job summary
+  (decision 2).
+- What causes a deployment to wait without a review request (a dropped earlier task;
+  ADR 0021 covers the case).
+
+## Decisions (Simon, 2026-12-04, direct)
+
+Asked as class C questions on #36; his answers, verbatim:
+
+1. Where: "Im Prüfskript (Recommended)". `scripts/verify-release-tag.sh` prints the
+   lines; `release.yml` stays unchanged. Accepted trade-off: a missing `main` is now
+   reported before a lightweight tag or a tag of another name.
+2. What: "ID, Typ, main-Commit (Recommended)". The full ID of `refs/tags/vX.Y.Z`, its git
+   object type, and the full `main` commit ID, in the log only.
+3. Runbook: "Vergleich bei Freigaben+Fehlern (Recommended)". The approver compares in the
+   logs of `check` and `build`, the starter before the npm approval in all three, and
+   after a failed tag check the starter compares every log; another ID is an incident,
+   also if the tag is restored later. No check in the workflow changes.
+4. Optional addition, Simon's choice: "Ja, mit aufnehmen". The approver reads
+   `pending_deployments` for a deployment waiting without a review request.
+
+## Acceptance criteria
+
+- AC-1: For an accepted tag, the script prints on standard output, in this order, the tag
+  line with type `tag` and the tag object's full ID, the main line with the full commit ID
+  of `MAIN_REF`, and the success line; standard error stays empty and the exit status is
+  0.
+- AC-2: For every refused tag whose ref resolves (a lightweight tag, an unsigned tag, an
+  OpenPGP or X.509 signature, a key `main` does not allow, a commit not on `main`, a
+  checkout that is not the tagged commit, a version mismatch, a tag object of another
+  name, `main` without `.github/allowed_signers`), the script prints the tag line with the
+  type and ID git resolved, and the main line, before it fails with today's reason and exit
+  status 1. A lightweight tag prints type `commit`.
+- AC-3: With a missing or non-full `MAIN_REF`, the script prints the tag line only and
+  fails with today's reason; with a bad name or no ref `refs/tags/TAG`, it prints no line.
+- AC-4: Nothing from the tag object's content reaches standard output: a signed tag whose
+  message holds `::warning::`, a fake tag line, and the starter's email prints only the
+  two lines and the success line.
+- AC-5: Every reason and exit status of the tag check stays as today (the existing attack
+  tests pass unchanged apart from reading standard output), and `release.yml` is
+  unchanged (its attack tests pass).
+- AC-6 (manual): `GOVERNANCE.md`, the threat model, and checklist section 13 say what
+  Runbook and Documents require, including the pending-deployments call and Q1 as
+  decided at H1; ADR 0023 records decisions 1 to 3.
+- AC-7 (manual): at the next release, the starter checks that the tag lines of all three
+  tag steps show the shared tag object and that the runbook steps read as written.
+
+## AC → planned test
+
+| AC | Test |
+|---|---|
+| AC-1 | `scripts/test/verify-release-tag.test.ts` "accepts a tag on main, signed by an allowed key, matching the version" (extended: standard output) |
+| AC-2 | same file, new "prints the fetched tag object and main before any check", over the refused cases |
+| AC-3 | same file, cases "refuses when the main ref does not exist", "refuses a MAIN_REF that is not a full ref name", "looks the tag up only as refs/tags/TAG", "refuses a name that is not vMAJOR.MINOR.PATCH" (extended: standard output) |
+| AC-4 | same file, new "prints nothing from the tag object's content" |
+| AC-5 | the existing tests of `verify-release-tag.test.ts` and `release-workflow.test.ts` |
+| AC-6 | manual (Simon, in the pull request) |
+| AC-7 | manual (the starter, at the next release) |
