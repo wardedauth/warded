@@ -120,7 +120,9 @@ after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases).
 that maintainer re-runs a release run, with all its jobs, only one whose attempts all
 failed before staging for a cause outside the checks, and never after its release ended;
 the approver in `npm-publish` checks the earlier attempts, and the npm approval checks
-that the starter started the attempt that staged.
+that the starter started the attempt that staged. Only the runbook sets that limit: any
+account with write access can re-run a run, and GitHub does not document which user
+"Prevent self-reviews" blocks on a re-run.
 
 **Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
 the starter can end a release 14 days after its GitHub release without an approval of its
@@ -236,13 +238,6 @@ job summary, and the script sends the token only to `api.github.com`. Its limits
   only renamed. Even with the workflow unchanged, its guard names the pinned repository
   ID, so in a recreated repository the job is skipped and fails nothing. The audit log
   remains the check for a deleted repository.
-- L5: only the runbook limits re-runs of a release run to its starter; any account with
-  write access can re-run one. If GitHub blocks only the user who started the current
-  attempt, a re-run by another maintainer lets the starter approve the deployment
-  themself, and the check, which compares the approver with the attempt's triggering
-  actor, passes it. That takes actions from both maintainers' accounts, as any release
-  does; the run's attempts on GitHub, which the npm approval checks, and the audit log
-  remain the checks for it.
 
 **Signature algorithms of the release path.** Release tags are signed with Ed25519 SSH
 keys; npm provenance uses an ephemeral ECDSA P-256 key certified by Sigstore's Fulcio
