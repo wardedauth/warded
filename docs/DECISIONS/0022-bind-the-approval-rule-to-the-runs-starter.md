@@ -16,8 +16,9 @@ and that the other maintainer approves. GitHub does not enforce who re-runs: any
 with write access, a workflow token, or an app with `actions: write` can re-run a run. The
 re-run attempt then has a triggering actor other than the run's actor. A run started by a
 bot or an app has that bot or app as its actor. Which user "Prevent self-reviews" blocks on
-a re-run is not documented. GitHub's record of a run attempt carries both the run's
-`actor` and the attempt's `triggering_actor`, each with a numeric ID.
+a re-run is not documented. GitHub's record of a run attempt carries `actor` and
+`triggering_actor`, each with a numeric ID; the first attempt's triggering actor is the
+user who started the run.
 
 ## Problem
 
@@ -26,8 +27,8 @@ it, and how does the check know who the maintainers are?
 
 ## Options
 
-1. **Starter equality only.** The attempt's triggering actor equals the run's actor, and
-   the approver differs from both. Small, and it refuses a re-run by anyone but the
+1. **Starter equality only.** The attempt's triggering actor equals the run's starter (the
+   first attempt's triggering actor), and the approver differs from both. Small, and it refuses a re-run by anyone but the
    starter. A run that a bot or an app both started and re-ran still passes with any
    human approval.
 2. **Starter equality and user type.** As option 1, and the starter and the approver must
@@ -64,7 +65,11 @@ without a comment period, because the project is before its first beta
 ## Consequences
 
 - `scripts/published-versions.json` gains `maintainers`: the GitHub user ID and login of
-  each maintainer, at least two, compared by ID only. A broken list fails the run.
+  each maintainer, at least two, compared by ID only. A broken list fails the run. While
+  fewer than two would remain, an emeritus maintainer stays pinned until a new one is
+  pinned, and rule 4 accepts their account until then.
+- The check reads the run's first attempt as well as the one that published, to know the
+  run's starter whatever GitHub's `actor` field means in an attempt record.
 - Rule 4 refuses a version whose publishing attempt was not started by the run's starter,
   whose starter is not a pinned maintainer, or that no other pinned maintainer approved.
   `0.0.2` and `0.0.3` meet it.
@@ -77,6 +82,10 @@ without a comment period, because the project is before its first beta
   stays the check for both.
 - The check still detects and does not prevent: such a version is reported after it is
   live, as a security incident.
+- The same change makes the release runbook fail closed on the step that fetches and
+  checks the tag: a timeout or other failure there is a failed check, except a fetch error
+  the log shows before the tag check started. That refines the causes outside the checks of
+  [ADR 0021](0021-re-run-a-release-run-that-failed-before-staging.md), which stays as it is.
 - ADR 0012 stays as it is; this ADR refines its approval rule. Revisit if GitHub starts
   recording approvals per attempt, or documents which user "Prevent self-reviews" blocks
   on a re-run.

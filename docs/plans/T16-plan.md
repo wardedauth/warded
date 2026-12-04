@@ -6,12 +6,13 @@ Spec: [`docs/specs/T16-published-versions-starter.md`](../specs/T16-published-ve
 
 | Slice | ACs | Areas | Path | Budget | Depends on |
 |---|---|---|---|---|---|
-| S1 — Rule 4 binds the starter and pinned maintainers, with its runbook | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8 | `scripts/check-published-versions.mjs`, `scripts/published-versions.json`, `scripts/test/check-published-versions*`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0022-*`, `docs/DECISIONS/README.md`, `docs/specs/T10-*`, `docs/specs/T15-*`, `docs/specs/T16-*`, `docs/plans/T16-*` | deep | 100 | none |
+| S1 — Rule 4 binds the starter and pinned maintainers, with its runbook | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8 | `scripts/check-published-versions.mjs`, `scripts/published-versions.json`, `scripts/test/check-published-versions*`, `GOVERNANCE.md`, `docs/security/threat-model.md`, `docs/quality/security-checklist.md`, `docs/DECISIONS/0022-*`, `docs/DECISIONS/README.md`, `docs/specs/T10-*`, `docs/specs/T15-*`, `docs/specs/T16-*`, `docs/plans/T16-*` | deep | 110 | none |
 
 ## Notes per slice
 
 **S1.** Test first: the new attack tests (AC-2 to AC-6) are red against today's rule 4,
-then green. In the script, rule 3 also reads `actor.id` from the run attempt record,
+then green. In the script, rule 3 also reads `actor.id` from the run attempt record and the
+first attempt's record for the run's starter,
 `readPins` accepts and checks `maintainers`, and rule 4 checks the three parts in the
 spec's order, with the spec's reasons. The pin file gains the two maintainers, with their
 IDs read from the GitHub API. The test fixtures pin maintainers. One test reads the real
@@ -32,9 +33,10 @@ The threat model is in `paths.security`. No new glob is needed.
 ## Budget
 
 Budgets count production lines: the script, the pin file, `GOVERNANCE.md`, and the threat
-model. Tests, specs, this plan, ADR 0022, and the checklist do not count. 100 lines:
+model. Tests, specs, this plan, ADR 0022, and the checklist do not count. 110 lines:
 
-- about 35 in the script (pins, `actor.id`, rule 4 and its reasons);
+- about 45 in the script (pins, `actor.id`, the first attempt's record, rule 4 and its
+  reasons);
 - 4 in the pin file;
 - about 35 in `GOVERNANCE.md` (rule 4, the maintainer pins with joining and leaving, the
   two-person rule, the tag-step timeout, with reflow);

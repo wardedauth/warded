@@ -30,10 +30,14 @@ that the other maintainer approves. Nothing in the check binds a version to that
 Facts from GitHub's documentation (contexts; REST API for workflow runs and their review
 history), read on 2026-12-04:
 
-- G1: A workflow run record has `actor`, the user who triggered the initial run, and
-  `triggering_actor`, the user who started this attempt; after a re-run the two can differ.
-  The record of one attempt (`GET /repos/{owner}/{repo}/actions/runs/{id}/attempts/{n}`)
-  carries both, each with a numeric `id` and a `type` (`User`, `Bot`).
+- G1: A workflow run record has `actor` and `triggering_actor`, each with a numeric `id`
+  and a `type` (`User`, `Bot`); so does the record of one attempt
+  (`GET /repos/{owner}/{repo}/actions/runs/{id}/attempts/{n}`). `triggering_actor` is the
+  user who started that attempt. The contexts documentation says `actor` is the user who
+  triggered the initial run; the REST documentation only lists the field, and the
+  recorded releases cannot tell the two readings apart. The check therefore takes the run's
+  starter from the first attempt's `triggering_actor`, which is the user who started the
+  run under either reading, and requires `actor` to match it too.
 - G2: The review history (`GET .../actions/runs/{id}/approvals`) lists per run, not per
   attempt, each review's `state`, `environments`, and `user` (with `id`).
 - G3: Whether "Prevent self-reviews" blocks the user who started the current attempt or the
@@ -51,8 +55,10 @@ attempt 2) and `0.0.3` (run 47100826174, attempt 1) both have `actor` and
 For the run attempt the provenance names (rules 2 and 3 unchanged), all of these hold
 (decision 1):
 
-1. **Starter.** The attempt's `triggering_actor.id` equals the run's `actor.id`: the user
-   who started the run started this attempt too.
+1. **Starter.** The run's starter is the `triggering_actor.id` of its first attempt
+   (`/attempts/1`; for the first attempt, its own record). The publishing attempt's
+   `triggering_actor.id` and its `actor.id` both equal it: the user who started the run
+   started this attempt too, whichever reading of `actor` holds (G1).
 2. **Maintainer.** That ID is one of the pinned maintainers' IDs (Pins).
 3. **Approval.** The run's review history holds an `approved` review for the environment
    `npm-publish` by a pinned maintainer whose ID differs from the starter's.
@@ -70,8 +76,8 @@ only when rule 4 holds in full, as today (T10, "pending").
 
 `scripts/published-versions.json` gains the key `maintainers`: a list of entries with
 exactly the keys `id` (the GitHub user ID, a non-empty string of digits without a leading
-zero, as the repository IDs are pinned) and `login` (the GitHub login, a label for people;
-the check never compares it). It holds at least two entries with distinct IDs. Today:
+zero, as the repository IDs are pinned) and `login` (the GitHub login, a non-empty string, a
+label for people; the check never compares it). It holds at least two entries with distinct IDs. Today:
 
 ```json
 "maintainers": [
@@ -84,7 +90,9 @@ A missing, empty, or broken list, an entry with other keys, a single entry, or a
 pinned twice is a broken pin file: the run fails with one `could not check` row, as for
 any other broken pin. The record of a run attempt that lacks `actor.id`, or whose ID is not
 a safe positive integer, is a missing field: the version is `could not check` (rule 3),
-as for `triggering_actor.id` today.
+as for `triggering_actor.id` today. So is a first attempt whose record cannot be read,
+lacks `triggering_actor.id`, or is not attempt 1 of the same run: the publishing attempt
+exists, so a missing first attempt is a source error, not a finding.
 
 ### Runbook (`GOVERNANCE.md`, Releases)
 
@@ -96,26 +104,35 @@ as for `triggering_actor.id` today.
   retired signing key leaves `.github/allowed_signers`: only once every dist-tag points to
   a version that remaining maintainers started and approved (otherwise a new release comes
   first). The pull request that removes them pins every version they started or approved
-  as unproven, with the reason (decision 1).
+  as unproven, with the reason (decision 1). The pins keep at least two maintainers: while
+  fewer than two would remain, an emeritus maintainer stays pinned until a new maintainer
+  is pinned. Until removed, rule 4 accepts their account as starter or approver, also for
+  a new release; the environment `npm-publish` no longer lists them as a reviewer, and
+  the audit log remains the check.
 - "Two-person rule": the published-versions check refuses a version whose publishing
   attempt was not started by the run's starter, or whose approver is not another pinned
   maintainer. The sentence that GitHub does not document which user it blocks stays
   (decision 3).
-- "Re-running a release run" (decision 4): the tag fetch and the tag check run in one step
-  ("Verify the signed release tag") of `release.yml`. A timeout, a cancellation, or any
-  other failure in that step is a failed check. The one exception is a fetch error that
-  the log shows as git's error before the tag check started. "In the tag fetch" leaves
-  the list of timeouts outside a check step.
+- "Re-running a release run" (decision 4): the tag fetch and the tag check run together
+  in one step of each job of `release.yml` ("Verify the signed release tag" in `check` and
+  `build`, "Verify the signed release tag after the approval" in `publish`). A timeout, a
+  cancellation, a runner failure, or any other failure during such a step is a failed
+  check. The one exception is a fetch error that the log shows as git's error before the
+  tag check started. "In the tag fetch" leaves the list of timeouts outside a check step.
 
 ### Documents
 
-- Spec T10: rule 4, AC-5, the Pins section, and limit L1 gain revision 2, which points to
-  this spec. Its other rules stay as they are.
+- Spec T10: revision 2 points to this spec for every passage that describes rule 4, the
+  pins, or the fields rule 3 reads: rules 3 and 4, "pending", Pins, Error handling, Data,
+  Runbook and documents, limit L1, and AC-1, AC-5, and AC-8. Its other rules stay as they
+  are.
 - Spec T15: the sentence that counts a timeout in the tag fetch as a cause outside the
-  checks is revised as under "Re-running a release run" above, with a note that points to
-  this spec.
+  checks is revised as under "Re-running a release run" above, and G4 and the out-of-scope
+  item on the published-versions check, which describe rule 4 as comparing only with the
+  triggering actor, gain a note; one note points to this spec for all three.
 - Threat model (section 3, Published-versions check): rule 4 as above. L1 changes: the
-  review history is still per run, but a second account passes only if it is pinned. A
+  review history is still per run, but a second account passes only if it is pinned, and an
+  emeritus maintainer's account passes until the pull request that unpins them. A
   new limit L5 covers re-runs. Only the runbook limits who re-runs, and GitHub lets any
   account with write access, a workflow token, or an app re-run. The check refuses a
   version whose publishing attempt was not started by the run's starter, or whose run a
@@ -125,7 +142,9 @@ as for `triggering_actor.id` today.
   "Prevent self-reviews" blocks stays, with the note that the check does not rely on it.
 - `docs/quality/security-checklist.md` (section 13, published-versions check): the
   rule-4 question and the required attack tests (see Acceptance criteria).
-- ADR 0022 records decision 1 and refines ADR 0012, which stays unchanged.
+- ADR 0022 records decision 1 and refines ADR 0012, which stays unchanged. Its
+  consequences name decision 4, which refines the causes outside the checks of ADR 0021,
+  which stays unchanged too.
 
 ## Permissions
 
@@ -156,18 +175,22 @@ maintainers.
   history is per run (L1, unchanged).
 - **A maintainer renames their GitHub account:** the ID stays, and so does the result. The
   `login` label may be corrected in a later pull request.
-- **A maintainer's account is deleted:** GitHub shows another user in their place in the
-  review history and the run record, so their versions are not proven. They are pinned as
-  for a retired maintainer.
+- **A maintainer's account is deleted:** the run record and the review history no longer
+  name their ID, so their versions are `not proven`, or `could not check` where GitHub
+  leaves the user out. The check fails until a new release moves every dist-tag and a
+  pull request pins those versions, as for a retired maintainer.
 - **A maintainer becomes emeritus:** see Runbook. Until the pull request that removes
-  them, their versions stay proven.
+  them, their versions stay proven, and rule 4 accepts their account for a new release
+  too. With two maintainers today, an emeritus stays pinned until a new maintainer is
+  pinned.
 - **A version still running within the hour whose rule 4 fails:** `not proven`, not
   `pending`.
 
 ## Error handling
 
 Fail closed, as in T10. A broken `maintainers` pin fails the run. A missing or malformed
-`actor.id` or `triggering_actor.id` makes the version `could not check`. A malformed
+`actor.id` or `triggering_actor.id`, or a first attempt that cannot be read, makes the
+version `could not check`. A malformed
 review makes the version `could not check`, as today. No result counts as a pass unless
 all three parts of rule 4 hold.
 
@@ -211,9 +234,11 @@ all three parts of rule 4 hold.
   maintainer, and whose run holds an approval in `npm-publish` by another pinned
   maintainer is proven. The recorded data of `0.0.2` passes with the maintainers pinned in
   `scripts/published-versions.json`.
-- AC-2: A version whose attempt's triggering actor differs from the run's actor (another
-  maintainer, an unpinned user, or a bot) is not proven, also when another pinned
-  maintainer, or the run's actor, approved.
+- AC-2: A version whose publishing attempt's triggering actor differs from the run's
+  starter (another maintainer, an unpinned user, or a bot) is not proven, also when another
+  pinned maintainer, or the run's starter, approved; so is one whose attempt's `actor`
+  differs from the first attempt's triggering actor, whichever of the two fields the
+  attacker's re-run changes.
 - AC-3: A version whose run's actor is not a pinned maintainer (a bot, an app, or an
   unpinned user) is not proven, also when attempt and run match and a pinned maintainer
   approved.
@@ -223,8 +248,11 @@ all three parts of rule 4 hold.
 - AC-5: A version whose attempt is still running within the hour and fails rule 4 is not
   proven, not pending.
 - AC-6: A pin file whose `maintainers` is missing, empty, a single entry, has an entry with
-  other keys or a non-digit ID, or pins an ID twice fails the run as broken pins. A run
-  attempt record without a valid `actor.id` makes the version `could not check`.
+  other keys, an ID that is a JSON number, not digits, or has a leading zero, an empty or
+  non-string login, or pins an ID twice fails the run as broken pins. A run attempt record
+  without a valid `actor.id`, or a first attempt that cannot be read, lacks
+  `triggering_actor.id`, or is another run's or attempt's record, makes the version
+  `could not check`.
 - AC-7 (manual): `GOVERNANCE.md`, the threat model, checklist section 13, and specs T10
   and T15 say what Runbook and Documents require, ADR 0022 records decision 1, and no
   public text names GitHub's blocking behaviour beyond "not documented".
@@ -240,6 +268,6 @@ all three parts of rule 4 hold.
 | AC-3 | same file, new "refuses a run whose starter is not a pinned maintainer" |
 | AC-4 | same file, "refuses a version without a second person's approval" (extended: unpinned approver, IDs decide) |
 | AC-5 | same file, new case in "refuses a version without a successful release run" or its own test, "a running attempt that fails rule 4 is not pending" |
-| AC-6 | same file, "fails closed on a missing field" (`actor.id`) and "fails closed when the repository or the pin file cannot be read" (broken `maintainers`) |
+| AC-6 | same file, "fails closed on a missing field" (`actor.id`, the first attempt) and "fails closed when the repository or the pin file cannot be read" (broken `maintainers`) |
 | AC-7 | manual (Simon, in the pull request) |
 | AC-8 | manual (a maintainer, after the merge) |
