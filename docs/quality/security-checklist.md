@@ -383,8 +383,13 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
 `scripts/published-versions.json`)
 
 - Does every version on npm need all four proofs (signed tag on `main`, matching provenance,
-  successful release run attempt on the tag's commit, approval by someone other than the
-  attempt's triggering actor), and does a missing or unreadable one fail the run?
+  successful release run attempt on the tag's commit, and rule 4), and does a missing or
+  unreadable one fail the run?
+- Does rule 4 compare GitHub user IDs, never logins, and require all three parts: the run's
+  starter (the first attempt's triggering actor) is both the actor and the triggering actor of
+  the publishing attempt, the starter is a pinned maintainer, and another pinned maintainer
+  approved `npm-publish`? Do the maintainer pins need at least two distinct IDs, and does a
+  missing first attempt or actor ID make the version "could not check"?
 - Are pinned exceptions bound to the registry's integrity or publish time, so a changed version
   under a pinned name fails?
 - Are removed versions and dist-tags checked, not only the current `versions`, and may a
@@ -414,6 +419,15 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
   provenance or in the run attempt's record), with a failed or missing release run, or without
   a second person's approval is reported; so are an unknown removed version, a dist-tag on an
   unproven version, and a pinned version whose integrity changed. An unreadable source fails the check.
+- A version whose publishing attempt was re-run by another maintainer, an unpinned user, or a
+  bot, or whose attempt's actor or triggering actor differs from the first attempt's triggering
+  actor, is not proven whoever approved; so is one whose run a bot, an app, or an unpinned user
+  started, and one approved only by the starter or by unpinned users, also under a maintainer's
+  login. A version still running within the hour that fails rule 4 is not pending. A broken
+  maintainers pin (missing, empty, a single entry, other keys, an ID that is a number, not
+  digits, or has a leading zero, an empty login, an ID pinned twice) fails the run; a run
+  attempt without an actor ID, or a first attempt that cannot be read, lacks its triggering
+  actor, or is another record, makes the version "could not check".
 
 ---
 

@@ -122,7 +122,8 @@ failed before staging for a cause outside the checks, and never after its releas
 the approver in `npm-publish` checks the earlier attempts, and the npm approval checks
 that the starter started the attempt that staged. Only the runbook sets that limit: any
 account with write access can re-run a run, and GitHub does not document which user
-"Prevent self-reviews" blocks on a re-run.
+"Prevent self-reviews" blocks on a re-run; the published-versions check does not rely on
+it (L5 below).
 
 **Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
 the starter can end a release 14 days after its GitHub release without an approval of its
@@ -206,8 +207,11 @@ runs `scripts/check-published-versions.mjs` from `main` daily, after every run o
 version of `@warded/core` on npm must have a signed tag on `main`, which the script
 fetches from the fixed repository URL into a temporary repository of its own; provenance
 naming `release.yml` on that tag and its commit; GitHub's record of a successful run
-attempt of that workflow in this repository; and an approval in `npm-publish` by a user
-other than the attempt's triggering actor. What the release path cannot prove is pinned
+attempt of that workflow in this repository; and rule 4, compared by GitHub user ID: the
+run's starter (the first attempt's triggering actor) is both the actor and the triggering
+actor of the attempt that published, the starter is a maintainer pinned in
+`scripts/published-versions.json`, and another pinned maintainer approved the run in
+`npm-publish`. What the release path cannot prove is pinned
 in `scripts/published-versions.json` (`GOVERNANCE.md`, Releases); anything else, and any
 source it cannot read, fails the run. The check binds each version to the IDs GitHub
 assigned to this repository and its owner through GitHub's record of the release run, not
@@ -220,9 +224,11 @@ trusted as npm and GitHub are above; the Sigstore signature of the attestation i
 verified. Names and reasons from them are escaped before they reach the report and the
 job summary, and the script sends the token only to `api.github.com`. Its limits:
 
-- L1: GitHub's review history is per run, not per attempt, and names a GitHub user, not a
-  maintainer: an approval on an earlier attempt, or by a second account an attacker
-  controls, passes. The audit log remains the check for that.
+- L1: GitHub's review history is per run, not per attempt: an approval on an earlier
+  attempt passes. A second account an attacker controls passes only if it is pinned, which
+  takes a pull request agreed by all maintainers, and an emeritus maintainer's account
+  passes until the pull request that unpins them. The audit log remains the check for
+  both.
 - L2: a repository admin can disable or change the workflow, delete runs, or rename the
   release workflow on a tag so that the run after a release does not start. That is in the
   audit log, a deleted run makes its version fail, and the daily run does not depend on
@@ -238,6 +244,11 @@ job summary, and the script sends the token only to `api.github.com`. Its limits
   only renamed. Even with the workflow unchanged, its guard names the pinned repository
   ID, so in a recreated repository the job is skipped and fails nothing. The audit log
   remains the check for a deleted repository.
+- L5: only the runbook limits who re-runs a release run; GitHub lets any account with
+  write access, a workflow token, or an app re-run it. The check refuses a version whose
+  publishing attempt was not started by the run's starter, or whose run a bot, an app, or
+  an unpinned account started. That detects such a version after it is live; it does not
+  prevent it. The npm approval by the starter still stands before a version goes live.
 
 **Signature algorithms of the release path.** Release tags are signed with Ed25519 SSH
 keys; npm provenance uses an ephemeral ECDSA P-256 key certified by Sigstore's Fulcio
