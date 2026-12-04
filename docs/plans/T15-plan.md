@@ -14,7 +14,7 @@ Spec: [`docs/specs/T15-release-rerun.md`](../specs/T15-release-rerun.md)
 significant change and needs the approval of all maintainers in this pull request (ADR
 0010, "Changes to this document"); ADR 0021 extends ADRs 0013 and 0014, which stay as they
 are, as does ADR 0015. In `GOVERNANCE.md` (Releases), "Start one release at a time",
-"Two-person rule", "Approving on npm", and "Rejecting on npm" change as the spec's Documents
+"Two-person rule", "Before approving", "Approving on npm", and "Rejecting on npm" change as the spec's Documents
 require, and a new item after "Start one release at a time" holds the re-run rule and the
 version after the end; "Ending an abandoned release" changes only where a word no longer
 fits. The threat model (section 3) gains one sentence; checklist section 13 gains one
