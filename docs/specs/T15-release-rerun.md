@@ -1,6 +1,7 @@
 # T15 — Re-run a release run that failed before staging
 
-Status: draft
+Status: accepted (2026-12-04, Simon Kraus, relayed: "Angenommen", with the six additions
+from the spec review and the budget of 60 lines)
 
 ## Goal
 
