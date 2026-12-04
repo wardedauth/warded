@@ -1,7 +1,7 @@
 # T17 — A vanished release tag is a failed check and an incident
 
-Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen"); revision 1
-(2026-12-04, see Revisions)
+Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen"); revisions 1 and
+2 (2026-12-04, see Revisions)
 
 ## Goal
 
@@ -33,10 +33,14 @@ runbook change: "Ja, danach ändern".
 4. (Revision 1.) After a failed check in a tag step and before the release ends, the
    starter compares the tag `vX.Y.Z` on GitHub (`git ls-remote`) with the tag object they
    shared before the push. A tag that is missing or points to another object is a
-   security incident, reported as under 3 with the tag object found. So is a tag check
-   that fails for the tag itself (missing, signer, or commit) after an earlier tag step
-   of the same run passed for it, whatever the comparison shows: a tag restored to its
-   object leaves only that trace.
+   security incident, reported as under 3 with the tag object found.
+5. (Revision 2.) After any failure in a tag step that is not a transport error, and
+   before the release ends, the starter runs `scripts/verify-release-tag.sh` locally on
+   the shared tag object, with the run's head commit checked out and `main` fetched. If
+   it passes there, the failure came from a changed tag or `main` and is a security
+   incident, whatever the comparison of 4 shows. Every incident on a tag step is
+   reported with the run, the attempt, the failing step and its output, and the tag
+   object found.
 
 Proposed runbook text, replacing the end of the sentence on the shared step:
 
@@ -50,13 +54,13 @@ Proposed runbook text, replacing the end of the sentence on the shared step:
 ## Documents
 
 - `GOVERNANCE.md`, "Re-running a release run": the sentence on the shared step as
-  above, and the comparison of Behaviour 4; the "Otherwise" item names the incident
-  report for a missing or moved release tag.
+  above, the comparison of Behaviour 4, and the local check of Behaviour 5; the
+  "Otherwise" item names the incident report.
 - Spec T16: decision 4 and the runbook item "Re-running a release run" carry a revision
   note that points here; their wording stays readable as history.
 - ADR 0022: the consequence on the tag step carries the same revision note.
 - `docs/quality/security-checklist.md`, section 13: the re-run question also asks whether
-  a missing or moved release tag counts as an incident (Behaviour 4).
+  a missing or moved release tag counts as an incident (Behaviours 4 and 5).
 - The threat model does not repeat the exception and stays as it is.
 
 ## Out of scope
@@ -73,7 +77,8 @@ All are checked by reading the diff.
 - AC-2 (manual): `GOVERNANCE.md` makes a missing release tag a security incident that
   ends the release as abandoned and is reported (Behaviour 3), and has the starter
   compare the tag with the shared tag object, a moved tag being an incident too
-  (Behaviour 4).
+  (Behaviour 4), and check the shared tag object locally after a tag-step failure, a pass
+  there making the failure an incident (Behaviour 5).
 - AC-3 (manual): spec T16 (decision 4 and the runbook item) and ADR 0022 carry a revision
   note pointing to this spec; checklist section 13 asks the question.
 - AC-4 (manual): the diff changes only Markdown; `release.yml`, scripts, and rulesets are
@@ -86,3 +91,8 @@ All are checked by reading the diff.
   starter compare the tag on GitHub with the shared tag object before the release ends,
   so a missing or moved tag is a security incident. The proposed runbook text above is
   kept as accepted; `GOVERNANCE.md` adds the comparison.
+- Revision 2 (2026-12-04, Simon Kraus, relayed: "Ja, A"): a tag moved and restored
+  between the starter's push and the comparison leaves no trace that the comparison or
+  git's error shows, since the log does not name the tag object git fetched. Behaviour 5
+  has the starter check the shared tag object locally after any tag-step failure that is
+  not a transport error: if it passes, the failure came from a changed tag or `main`.

@@ -375,7 +375,7 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
   tag, is only a transport error a cause outside the checks, is a release tag that git reports
   as missing a security incident, and after a failed check there, does the starter compare the
   tag on GitHub with the tag object shared before the push, a missing or moved tag being an
-  incident too, as is a tag check that fails after an earlier one in the run passed?
+  incident too, and check that tag object locally, a pass there making the failure an incident?
 - Does the npm approver read the provenance's signing certificate from the Sigstore transparency
   log entry that the staging attempt's log names, never from npm, and refuse the approval when
   the entry is missing or a field is missing or differs? After the approval, is the published
