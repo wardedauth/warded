@@ -43,7 +43,12 @@ const SLSA = "https://slsa.dev/provenance/v1";
 const API = "https://api.github.com/repos/wardedauth/warded/actions/runs";
 const SOURCE = "https://github.com/wardedauth/warded.git";
 const IDS = { id: "1477884351", ownerId: "363091588" };
-const noPins = { unproven: [], removed: [], repository: IDS };
+// The pinned maintainers of the fixtures: the run's starter and the approver.
+const MAINTAINERS = [
+  { id: "1001", login: "releaser" },
+  { id: "1002", login: "approver" },
+];
+const noPins = { unproven: [], removed: [], repository: IDS, maintainers: MAINTAINERS };
 
 let work: string;
 let trustedKey: string;
@@ -182,12 +187,18 @@ function runAttempt(run: number, attempt: number, commit: string) {
     head_sha: commit,
     status: "completed",
     conclusion: "success",
-    triggering_actor: { login: "releaser", id: 1001 },
+    actor: user(1001, "releaser"),
+    triggering_actor: user(1001, "releaser"),
     repository: { id: Number(IDS.id), full_name: "wardedauth/warded", owner: { id: Number(IDS.ownerId) } },
   };
 }
 
-// The run's review history: one approval in npm-publish by a user other than the triggering actor.
+// A user as GitHub's run records name one.
+function user(id: number, login = `user-${id}`, type = "User") {
+  return { login, id, type };
+}
+
+// The run's review history: one approval in npm-publish by a pinned maintainer other than the run's starter.
 function reviews(): unknown[] {
   return [{ state: "approved", environments: [{ name: "npm-publish" }], user: { login: "approver", id: 1002 } }];
 }
@@ -202,20 +213,33 @@ function set(target: unknown, path: string, value: unknown): void {
 }
 
 type Paths = Record<string, unknown>;
-type Change = { statement?: Paths; attempt?: Paths; reviews?: Paths | unknown[] };
+// With first, the version is published by attempt 2 of its run, and first changes the record of attempt 1
+// (null: no such record).
+type Change = { statement?: Paths; attempt?: Paths; reviews?: Paths | unknown[]; first?: Paths | null };
 let nextRun = 50000000001;
 
 // The attestation, run attempt, and review history of a version proven through every rule, with one change.
 function released(version: string, commit: string, change: Change = {}): Record<string, unknown> {
   const run = nextRun++;
-  const s = statement(version, commit, run, 1);
-  const a = runAttempt(run, 1, commit);
+  const n = "first" in change ? 2 : 1;
+  const s = statement(version, commit, run, n);
+  const a = runAttempt(run, n, commit);
   let r = reviews();
   for (const [path, value] of Object.entries(change.statement ?? {})) set(s, path, value);
   for (const [path, value] of Object.entries(change.attempt ?? {})) set(a, path, value);
   if (Array.isArray(change.reviews)) r = change.reviews;
   else for (const [path, value] of Object.entries(change.reviews ?? {})) set(r, path, value);
-  return { [attestationsUrl(version)]: attestationsOf(SLSA, s), [`${API}/${run}/attempts/1`]: a, [`${API}/${run}/approvals`]: r };
+  const routes: Record<string, unknown> = {
+    [attestationsUrl(version)]: attestationsOf(SLSA, s),
+    [`${API}/${run}/attempts/${n}`]: a,
+    [`${API}/${run}/approvals`]: r,
+  };
+  if (n === 2 && change.first !== null) {
+    const first: Record<string, unknown> = { ...runAttempt(run, 1, commit), conclusion: "cancelled" };
+    for (const [path, value] of Object.entries(change.first ?? {})) set(first, path, value);
+    routes[`${API}/${run}/attempts/1`] = first;
+  }
+  return routes;
 }
 
 function attestationsOf(predicateType: string, payload: unknown) {
@@ -236,8 +260,8 @@ function attestationsOf(predicateType: string, payload: unknown) {
 const run3 = (reason: string) => `rule 3 (run): ${reason}`;
 
 // A review in the run's review history.
-function approval(user: number, state = "approved", environment = "npm-publish") {
-  return { state, environments: [{ name: environment }], user: { login: `user-${user}`, id: user } };
+function approval(id: number, state = "approved", environment = "npm-publish") {
+  return { state, environments: [{ name: environment }], user: { login: `user-${id}`, id } };
 }
 
 // The cells of a Markdown table row, split at unescaped pipes and unescaped.
@@ -559,6 +583,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       unproven: [{ version: "0.5.0", integrity: integrityOf("0.5.0"), reason: "published by hand" }],
       removed: [],
       repository: IDS,
+      maintainers: MAINTAINERS,
     };
     const alone = recorded({ [REGISTRY]: registry({ "0.5.0": {} }) });
     const missingRepo = `file://${join(work, "no-such-repository")}`;
@@ -611,6 +636,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
         { version: "0.9.1", time: "2026-03-01T00:00:00.000Z" },
       ],
       repository: IDS,
+      maintainers: MAINTAINERS,
     };
     const { fetch } = recorded({ [REGISTRY]: registry({ "0.9.0": {} }) });
     const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${newSource()}`, fetch, pins });
@@ -630,6 +656,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
         { version: "0.7.2", time: "2026-03-02T00:00:00.000Z" },
       ],
       repository: IDS,
+      maintainers: MAINTAINERS,
     };
     const doc = registry(
       { "0.8.0": {}, "0.8.1": {} },
@@ -668,6 +695,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
   });
 
   // T10 AC-1 AC-13: the recorded registry, attestation, run, and review data of 0.0.2 is proven with the committed pins
+  // T16 AC-1: with its attempt 1 recorded too, 0.0.2 is proven with the maintainers pinned in the pin file
   it("proves a version released through the release path", async () => {
     const recording = read("test/check-published-versions.release.json") as Record<string, unknown>;
     const commit = "1c5e5d21e266fcc6c1d949265c85f760a965b363";
@@ -677,6 +705,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       [REGISTRY]: read("test/check-published-versions.registry.json"),
       [attestationsUrl("0.0.2")]: recording.attestations,
       [`${API}/46670960877/attempts/2`]: recording.runAttempt,
+      [`${API}/46670960877/attempts/1`]: recording.firstAttempt,
       [`${API}/46670960877/approvals`]: recording.approvals,
     });
     const pins = read("published-versions.json");
@@ -706,6 +735,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       REGISTRY,
       attestationsUrl("0.0.2"),
       `${API}/46670960877/attempts/2`,
+      `${API}/46670960877/attempts/1`,
       `${API}/46670960877/approvals`,
     ]);
 
@@ -745,12 +775,16 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       // T10 AC-4: up to five minutes of clock skew between the registry and the runner still count as pending
       ["4.1.5", { attempt: pending }, "pending", run3("the run attempt is in_progress, published less than an hour ago")],
       ["4.1.4", { attempt: pending }, "not proven", run3("the publish time is more than five minutes later than now")],
+      // T16 AC-5: an attempt still running within the hour that fails any part of rule 4 is not proven, not pending
+      ["4.1.2", { attempt: pending, reviews: [] }, "not proven", "rule 4 (approval): no approval for npm-publish by another pinned maintainer"],
+      ["4.1.6", { attempt: { ...pending, actor: user(1002) } }, "not proven", "rule 4 (approval): the attempt was not started by the run's starter"],
       [
-        "4.1.2",
-        { attempt: pending, reviews: [] },
+        "4.1.7",
+        { attempt: { ...pending, actor: user(1009), triggering_actor: user(1009) } },
         "not proven",
-        "rule 4 (approval): no approval for npm-publish by a user other than the triggering actor",
+        "rule 4 (approval): the run's starter is not a pinned maintainer",
       ],
+      ["4.1.8", { first: {}, attempt: { ...pending, triggering_actor: user(1002) } }, "not proven", "rule 4 (approval): the attempt was not started by the run's starter"],
       ["4.1.3", { attempt: { ...pending, head_sha: other } }, "not proven", run3("the run's head commit is not the commit of v4.1.3")],
       // A run number beyond the safe integers would be rounded to another run's number.
       [
@@ -787,6 +821,7 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
   });
 
   // T10 AC-5: no approval, only rejections, an approval for another environment, or only by the triggering actor
+  // T16 AC-4: also an approval only by unpinned users, the IDs decide and not the logins
   it("refuses a version without a second person's approval", async () => {
     const repo = newSource();
     const cases: Record<string, unknown[]> = {
@@ -797,14 +832,21 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       // The triggering actor under another login: the user ID decides.
       "5.0.4": [{ ...approval(1001), user: { login: "renamed", id: 1001 } }],
       "5.0.5": [approval(1002, "rejected"), approval(1001), approval(1003, "approved", "staging")],
+      "5.0.6": [approval(1009)],
+      // An unpinned user under a maintainer's login.
+      "5.0.7": [{ ...approval(1009), user: { login: "approver", id: 1009 } }],
+      "5.0.8": [approval(1002, "approved", "staging"), approval(1009), approval(1001)],
     };
     const routes: Record<string, unknown> = {
-      [REGISTRY]: registry(Object.fromEntries([...Object.keys(cases), "5.1.0"].map((v) => [v, {}]))),
+      [REGISTRY]: registry(Object.fromEntries([...Object.keys(cases), "5.1.0", "5.1.1"].map((v) => [v, {}]))),
     };
     for (const [v, list] of Object.entries(cases)) Object.assign(routes, released(v, release(repo, v), { reviews: list }));
     // The positive control: one approval by another user among rejections.
     const control = [approval(1001, "rejected"), approval(1002)];
     Object.assign(routes, released("5.1.0", release(repo, "5.1.0"), { reviews: control }));
+    // A pinned maintainer under another login: the ID decides.
+    const renamed = [approval(1009, "rejected"), { ...approval(1002), user: { login: "renamed", id: 1002 } }];
+    Object.assign(routes, released("5.1.1", release(repo, "5.1.1"), { reviews: renamed }));
     const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
     expect(ok).toBe(false);
     for (const v of Object.keys(cases)) {
@@ -812,10 +854,103 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
         kind: "version",
         name: v,
         result: "not proven",
-        reason: "rule 4 (approval): no approval for npm-publish by a user other than the triggering actor",
+        reason: "rule 4 (approval): no approval for npm-publish by another pinned maintainer",
       });
     }
     expect(rowOf(rows, "version", "5.1.0")).toMatchObject({ result: "proven", reason: expect.stringMatching(/ by user-1002$/) });
+    expect(rowOf(rows, "version", "5.1.1")).toMatchObject({ result: "proven", reason: expect.stringMatching(/ by renamed$/) });
+  });
+
+  // T16 AC-2: a re-run by another maintainer, an unpinned user, or a bot is not proven, whoever approved; so is an
+  // attempt whose actor or triggering actor differs from the first attempt's triggering actor
+  it("refuses an attempt not started by the run's starter", async () => {
+    const repo = newSource();
+    const bot = user(41898282, "github-actions[bot]", "Bot");
+    const cases: [string, Change][] = [
+      // Re-run by another maintainer, approved by the starter or by that maintainer.
+      ["6.0.0", { first: {}, attempt: { triggering_actor: user(1002) }, reviews: [approval(1001)] }],
+      ["6.0.1", { first: {}, attempt: { triggering_actor: user(1002) } }],
+      // Re-run by an unpinned user or a bot, approved by another pinned maintainer.
+      ["6.0.2", { first: {}, attempt: { triggering_actor: user(1009) } }],
+      ["6.0.3", { first: {}, attempt: { triggering_actor: bot } }],
+      // The re-run changes both fields, or only actor.
+      ["6.0.4", { first: {}, attempt: { actor: user(1002), triggering_actor: user(1002) }, reviews: [approval(1001)] }],
+      ["6.0.5", { first: {}, attempt: { actor: user(1002) } }],
+      // The first attempt names another starter than the publishing attempt.
+      ["6.0.6", { first: { triggering_actor: user(1002) } }],
+      ["6.0.7", { first: { actor: user(1002), triggering_actor: user(1002) }, reviews: [approval(1002)] }],
+      // The publishing attempt is the first: its own actor and triggering actor differ.
+      ["6.0.8", { attempt: { actor: user(1002) } }],
+      ["6.0.9", { attempt: { triggering_actor: user(1002) }, reviews: [approval(1001)] }],
+      // A maintainer's login under another ID re-runs: the ID decides.
+      ["6.0.10", { first: {}, attempt: { triggering_actor: user(1009, "releaser") } }],
+    ];
+    const routes: Record<string, unknown> = {
+      [REGISTRY]: registry(Object.fromEntries([...cases.map(([v]) => v), "6.1.0"].map((v) => [v, {}]))),
+    };
+    for (const [v, change] of cases) Object.assign(routes, released(v, release(repo, v), change));
+    // The positive control: a re-run by the run's starter, approved by another pinned maintainer.
+    const control = released("6.1.0", release(repo, "6.1.0"), { first: {} });
+    Object.assign(routes, control);
+    const { fetch, requests } = recorded(routes);
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch, pins: noPins });
+    expect(ok).toBe(false);
+    for (const [v] of cases) {
+      expect(rowOf(rows, "version", v)).toEqual({
+        kind: "version",
+        name: v,
+        result: "not proven",
+        reason: "rule 4 (approval): the attempt was not started by the run's starter",
+      });
+    }
+    expect(rowOf(rows, "version", "6.1.0")).toMatchObject({
+      result: "proven",
+      reason: expect.stringMatching(/^proven: run \d+ attempt 2, approved for npm-publish by approver$/),
+    });
+    expect(requests).toEqual(expect.arrayContaining(Object.keys(control)));
+  });
+
+  // T16 AC-3: a run started by a bot, an app, or an unpinned user is not proven, even when every attempt names that
+  // starter and a pinned maintainer approved
+  it("refuses a run whose starter is not a pinned maintainer", async () => {
+    const repo = newSource();
+    const bot = user(41898282, "github-actions[bot]", "Bot");
+    const app = user(29110, "some-app[bot]", "Bot");
+    const both = (u: ReturnType<typeof user>) => ({ actor: u, triggering_actor: u });
+    const cases: [string, Change][] = [
+      ["6.2.0", { attempt: both(bot), reviews: [approval(1001), approval(1002)] }],
+      ["6.2.1", { attempt: both(app) }],
+      ["6.2.2", { attempt: both(user(1009)) }],
+      ["6.2.3", { first: both(user(1009)), attempt: both(user(1009)), reviews: [approval(1001)] }],
+      // An unpinned user under a maintainer's login: the ID decides.
+      ["6.2.4", { attempt: both(user(1009, "releaser")) }],
+    ];
+    const routes: Record<string, unknown> = {
+      [REGISTRY]: registry(Object.fromEntries([...cases.map(([v]) => v), "6.3.0"].map((v) => [v, {}]))),
+    };
+    for (const [v, change] of cases) Object.assign(routes, released(v, release(repo, v), change));
+    Object.assign(routes, released("6.3.0", release(repo, "6.3.0")));
+    const { ok, rows } = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: noPins });
+    expect(ok).toBe(false);
+    for (const [v] of cases) {
+      expect(rowOf(rows, "version", v)).toEqual({
+        kind: "version",
+        name: v,
+        result: "not proven",
+        reason: "rule 4 (approval): the run's starter is not a pinned maintainer",
+      });
+    }
+    expect(rowOf(rows, "version", "6.3.0")).toMatchObject({ result: "proven" });
+
+    // T16 AC-3: the same run is not proven once its starter is no longer pinned
+    const unpinned = { ...noPins, maintainers: [MAINTAINERS[1]!, { id: "1003", login: "other" }] };
+    const later = await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch: recorded(routes).fetch, pins: unpinned });
+    expect(rowOf(later.rows, "version", "6.3.0")).toEqual({
+      kind: "version",
+      name: "6.3.0",
+      result: "not proven",
+      reason: "rule 4 (approval): the run's starter is not a pinned maintainer",
+    });
   });
 
   // T10 AC-8: a network error, a redirect, a non-2xx response, a rate limit, or a body that is not JSON, from every source
@@ -844,11 +979,12 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
 
     const routes: Record<string, unknown> = {};
     const expected: Record<string, string> = {};
-    const rules = ["rule 2 (provenance)", "rule 3 (run)", "rule 4 (approval)"];
+    // T16 AC-6: the first attempt's record, read for a re-run, is a source of rule 3
+    const rules = ["rule 2 (provenance)", "rule 3 (run)", "rule 4 (approval)", "rule 3 (run)"];
     rules.forEach((rule, source) =>
       failures.forEach(([failure, reason], n) => {
         const v = `8.${source}.${n}`;
-        const r = released(v, release(repo, v));
+        const r = released(v, release(repo, v), { first: {} });
         const url = Object.keys(r)[source]!;
         r[url] = failure;
         Object.assign(routes, r);
@@ -886,6 +1022,19 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       ["8.4.7", { attempt: { repository: undefined } }, "rule 3 (run): the run attempt has no repository.id"],
       ["8.4.8", { attempt: { "triggering_actor.id": undefined } }, "rule 3 (run): the run attempt has no triggering_actor.id"],
       ["8.4.9", { attempt: { triggering_actor: undefined } }, "rule 3 (run): the run attempt has no triggering_actor.id"],
+      // T16 AC-6: the attempt's actor, and the first attempt's record of a re-run, missing, of another type, or another record
+      ["8.4.10", { attempt: { "actor.id": undefined } }, "rule 3 (run): the run attempt has no actor.id"],
+      ["8.4.11", { attempt: { actor: undefined } }, "rule 3 (run): the run attempt has no actor.id"],
+      ["8.4.12", { attempt: { "actor.id": "1001" } }, "rule 3 (run): the run attempt has no actor.id"],
+      ["8.4.13", { attempt: { "actor.id": 2 ** 53 } }, "rule 3 (run): the run attempt has no actor.id"],
+      ["8.4.14", { first: { "triggering_actor.id": undefined } }, "rule 3 (run): the first attempt has no triggering_actor.id"],
+      ["8.4.15", { first: { triggering_actor: undefined } }, "rule 3 (run): the first attempt has no triggering_actor.id"],
+      ["8.4.16", { first: { "triggering_actor.id": "1001" } }, "rule 3 (run): the first attempt has no triggering_actor.id"],
+      ["8.4.17", { first: { "triggering_actor.id": 0 } }, "rule 3 (run): the first attempt has no triggering_actor.id"],
+      ["8.4.18", { first: { id: undefined } }, "rule 3 (run): the first attempt has no id"],
+      ["8.4.19", { first: { run_attempt: undefined } }, "rule 3 (run): the first attempt has no run_attempt"],
+      ["8.4.20", { first: { run_attempt: 2 } }, "rule 3 (run): the first attempt's record is not attempt 1 of the run"],
+      ["8.4.21", { first: { id: 1 } }, "rule 3 (run): the first attempt's record is not attempt 1 of the run"],
       ["8.5.0", { reviews: { "0.state": undefined } }, "rule 4 (approval): a review has no state"],
       ["8.5.1", { reviews: { "0.user.login": undefined } }, "rule 4 (approval): a review has no user.login"],
       ["8.5.2", { reviews: { "0.user.id": "1002" } }, "rule 4 (approval): a review has no user.id"],
@@ -898,6 +1047,10 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       Object.assign(routes, released(v, release(repo, v), change));
       expected[v] = reason;
     }
+    // T16 AC-6: a re-run whose first attempt GitHub does not know
+    const lost = released("8.4.22", release(repo, "8.4.22"), { first: null });
+    Object.assign(routes, lost);
+    expected["8.4.22"] = `rule 3 (run): could not read ${Object.keys(lost)[1]!.replace(/2$/, "1")}: HTTP 404`;
     const bodies: [string, number, unknown, string][] = [
       ["8.6.0", 0, {}, "rule 2 (provenance): malformed attestations"],
       ["8.6.1", 1, [], "rule 3 (run): the run attempt has no id"],
@@ -967,6 +1120,27 @@ describe("check-published-versions", { timeout: 60_000 }, () => {
       [{ ...noPins, removed: [{ version: "1.0.0", time: 1 }] }, "a broken entry"],
       [{ ...noPins, removed: [{ version: "1.0.0", time: "t" }, { version: "1.0.0", time: "t" }] }, "a version pinned twice"],
     ];
+    // T16 AC-6: a missing, empty, single, or broken maintainers list, or an ID pinned twice, fails the run as broken pins
+    const [m1, m2] = MAINTAINERS as [(typeof MAINTAINERS)[0], (typeof MAINTAINERS)[0]];
+    const { maintainers: _, ...withoutMaintainers } = noPins;
+    broken.push(
+      [withoutMaintainers, "unknown or missing keys"],
+      [{ ...noPins, maintainers: null }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: { 0: m1, 1: m2 } }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [] }, "fewer than two maintainers"],
+      [{ ...noPins, maintainers: [m1] }, "fewer than two maintainers"],
+      [{ ...noPins, maintainers: [m1, m2, null] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, name: "x" }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { id: m2.id }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, id: 1002 }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, id: "" }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, id: "10o2" }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, id: " 1002" }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, id: "01002" }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, login: "" }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, login: 1002 }] }, "a broken maintainers entry"],
+      [{ ...noPins, maintainers: [m1, { ...m2, id: m1.id }] }, "a maintainer pinned twice"],
+    );
     for (const [pins, reason] of broken) {
       const { fetch, requests } = recorded({ [REGISTRY]: registry({}) });
       expect(await checkPublishedVersions({ repositoryUrl: `file://${repo}`, fetch, pins })).toEqual({

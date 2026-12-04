@@ -1,7 +1,9 @@
 // Checks every version of @warded/core on npm against the release path
-// (docs/specs/T10-published-versions-check.md): a version is proven by its
+// (docs/specs/T10-published-versions-check.md, rule 4 as revised by
+// docs/specs/T16-published-versions-starter.md): a version is proven by its
 // signed tag on main (rule 1), its provenance (rule 2), its release run attempt
-// (rule 3), and a second person's approval (rule 4). checkPublishedVersions
+// (rule 3), and its start by the run's starter, a pinned maintainer, and another
+// pinned maintainer's approval (rule 4). checkPublishedVersions
 // takes its sources as parameters: the repository URL to fetch tags and main
 // from, a fetch for the registry and the GitHub API, and the pins of
 // scripts/published-versions.json. It returns one row per version, removed
@@ -39,6 +41,8 @@ const isObject = (x) => typeof x === "object" && x !== null && !Array.isArray(x)
 const isText = (x) => typeof x === "string" && x !== "";
 const isString = (x) => typeof x === "string";
 const isId = (x) => Number.isSafeInteger(x) && x > 0;
+// A pinned GitHub ID: decimal digits without a leading zero, as GitHub's numbers print.
+const pinnedId = (x) => typeof x === "string" && /^[1-9][0-9]*$/.test(x);
 
 // The JSON body at url; with absent, undefined for a 404 instead of a source error.
 async function getJson(fetch, url, { absent = false } = {}) {
@@ -62,20 +66,25 @@ function readPins(pins) {
   const entries = (list, keys) =>
     Array.isArray(list) &&
     list.every((e) => isObject(e) && Object.keys(e).toSorted().join() === keys && Object.values(e).every(isText));
-  if (!isObject(pins) || Object.keys(pins).toSorted().join() !== "removed,repository,unproven") {
+  if (!isObject(pins) || Object.keys(pins).toSorted().join() !== "maintainers,removed,repository,unproven") {
     return "unknown or missing keys";
   }
-  const { repository } = pins;
+  const { repository, maintainers } = pins;
   if (
     !isObject(repository) ||
     Object.keys(repository).toSorted().join() !== "id,ownerId" ||
-    !Object.values(repository).every((id) => typeof id === "string" && /^[1-9][0-9]*$/.test(id))
+    !Object.values(repository).every(pinnedId)
   ) {
     return "a broken repository entry";
   }
   if (!entries(pins.unproven, "integrity,reason,version") || !entries(pins.removed, "time,version")) {
     return "a broken entry";
   }
+  if (!entries(maintainers, "id,login") || !maintainers.every((m) => pinnedId(m.id))) {
+    return "a broken maintainers entry";
+  }
+  if (maintainers.length < 2) return "fewer than two maintainers";
+  if (new Set(maintainers.map((m) => m.id)).size !== maintainers.length) return "a maintainer pinned twice";
   const names = [...pins.unproven, ...pins.removed].map((e) => e.version);
   if (new Set(names).size !== names.length) return "a version pinned twice";
   return null;
@@ -206,14 +215,15 @@ function field(record, path, ok, what) {
   return value;
 }
 
-// Rule 3: GitHub's record of the run attempt the provenance names. Returns its status and triggering actor, or a reason.
+// Rule 3: GitHub's record of the run attempt the provenance names. Returns its status, its actor and triggering
+// actor, and the run's starter (the first attempt's triggering actor), or a reason.
 async function checkRun(fetch, { run, attempt }, tag, commit, ids) {
   const record = await getJson(fetch, `${RUNS}/${run}/attempts/${attempt}`, { absent: true });
   if (record === undefined) return { reason: "the run attempt does not exist" };
   const get = (path, ok = isString) => field(record, path, ok, "the run attempt");
   const [id, number, repositoryId, ownerId] = ["id", "run_attempt", "repository.id", "repository.owner.id"].map((p) => get(p, isId));
   const [name, path, event, head, status] = ["repository.full_name", "path", "event", "head_sha", "status"].map((p) => get(p));
-  const actor = get("triggering_actor.id", isId);
+  const [actor, triggering] = ["actor.id", "triggering_actor.id"].map((p) => get(p, isId));
   if (id !== run || number !== attempt) return { reason: "the record is not the run attempt the provenance names" };
   if (name !== "wardedauth/warded") return { reason: "the run's repository is not wardedauth/warded" };
   if (String(repositoryId) !== ids.id) return { reason: "the run's repository ID is not the pinned one" };
@@ -224,20 +234,32 @@ async function checkRun(fetch, { run, attempt }, tag, commit, ids) {
   if (status === "completed" && record.conclusion !== "success") {
     return { reason: `the run attempt concluded ${record.conclusion}` };
   }
-  return { status, actor };
+  // The first attempt's record, read even for a re-run that published: a missing one is a source error.
+  const first = attempt === 1 ? record : await getJson(fetch, `${RUNS}/${run}/attempts/1`);
+  const [firstId, firstNumber, starter] = ["id", "run_attempt", "triggering_actor.id"].map((p) =>
+    field(first, p, isId, "the first attempt"),
+  );
+  if (firstId !== run || firstNumber !== 1) throw new SourceError("the first attempt's record is not attempt 1 of the run");
+  return { status, actor, triggering, starter };
 }
 
-// Rule 4: the login of a user other than the triggering actor who approved npm-publish in the run, or undefined.
-async function findApprover(fetch, run, actor) {
+// Rule 4, by numeric user IDs: the run's starter started the attempt and is a pinned maintainer, and another pinned
+// maintainer approved npm-publish in the run. Returns the approver's login, or a reason.
+async function checkApproval(fetch, run, { actor, triggering, starter }, maintainers) {
+  if (actor !== starter || triggering !== starter) return { reason: "the attempt was not started by the run's starter" };
+  const pinned = new Set(maintainers.map((m) => m.id));
+  if (!pinned.has(String(starter))) return { reason: "the run's starter is not a pinned maintainer" };
   const history = await getJson(fetch, `${RUNS}/${run}/approvals`);
   if (!Array.isArray(history)) throw new SourceError("the review history is not a list");
   const reviews = history.map((review) => {
     const get = (path, ok = isString) => field(review, path, ok, "a review");
     const [state, login, user] = [get("state"), get("user.login"), get("user.id", isId)];
     const names = get("environments", Array.isArray).map((e) => field(e, "name", isString, "a review's environment"));
-    return { approved: state === "approved" && names.includes("npm-publish") && user !== actor, login };
+    const other = user !== starter && pinned.has(String(user));
+    return { approved: state === "approved" && names.includes("npm-publish") && other, login };
   });
-  return reviews.find((r) => r.approved)?.login;
+  const approver = reviews.find((r) => r.approved)?.login;
+  return approver === undefined ? { reason: "no approval for npm-publish by another pinned maintainer" } : { approver };
 }
 
 export async function checkPublishedVersions({ repositoryUrl, fetch, pins, now = Date.now(), tagCheck = checkTag }) {
@@ -291,8 +313,8 @@ export async function checkPublishedVersions({ repositoryUrl, fetch, pins, now =
       const run = await checkRun(fetch, provenance, `v${version}`, tag.commit, pins.repository);
       if (run.reason) return refused(run.reason);
       rule = "rule 4 (approval)";
-      const approver = await findApprover(fetch, provenance.run, run.actor);
-      if (approver === undefined) return refused("no approval for npm-publish by a user other than the triggering actor");
+      const approval = await checkApproval(fetch, provenance.run, run, pins.maintainers);
+      if (approval.reason) return refused(approval.reason);
       if (run.status !== "completed") {
         rule = "rule 3 (run)";
         const published = isString(doc.time[version]) ? Date.parse(doc.time[version]) : Number.NaN;
@@ -302,7 +324,7 @@ export async function checkPublishedVersions({ repositoryUrl, fetch, pins, now =
         return { result: "pending", reason: `${rule}: the run attempt is ${run.status}, published less than an hour ago` };
       }
       const which = `run ${provenance.run} attempt ${provenance.attempt}`;
-      return { result: "proven", reason: `proven: ${which}, approved for npm-publish by ${approver}` };
+      return { result: "proven", reason: `proven: ${which}, approved for npm-publish by ${approval.approver}` };
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
       return { result: "could not check", reason: `${rule}: ${error.message}` };

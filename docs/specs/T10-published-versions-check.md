@@ -1,7 +1,8 @@
 # T10 — Check published versions against signed release tags on a schedule
 
 Status: accepted (2026-12-02, Simon Kraus: "Angenommen"; scope of issue #11); revision 1
-accepted (2026-12-02, Simon Kraus: "Angenommen"; see Revisions)
+accepted (2026-12-02, Simon Kraus: "Angenommen"; see Revisions); revision 2 (2026-12-04)
+points to [T16](T16-published-versions-starter.md) for rule 4 and the maintainer pins
 
 ## Goal
 
@@ -86,16 +87,16 @@ A version `V` in the registry's `versions` is **proven** when all of these hold:
      who controls the workflow can set; rule 3 binds the IDs.
    A version whose document names no attestations is not proven ("no provenance"); its
    attestations are not requested.
-3. **Run.** That run attempt exists in `wardedauth/warded`; its identity (repository by
+3. **Run** (revised by T16, see Revisions). That run attempt exists in `wardedauth/warded`; its identity (repository by
    name, and by `repository.id` and `repository.owner.id` equal to the pinned IDs; workflow
    path `.github/workflows/release.yml`; event `release`; head commit equal to the tag's
    commit) matches; it is `completed`; and it concluded `success`. The API returns the IDs
    as numbers: each must be a safe integer whose decimal string equals the pin; a missing
    or non-integer ID is a missing field (Error handling).
-4. **Approval.** The run's review history holds an `approved` review for the environment
+4. **Approval** (revised by T16, see Revisions). The run's review history holds an `approved` review for the environment
    `npm-publish` by a user other than the triggering actor of that attempt.
 
-A version is **pending** when rules 1, 2, and 4 and the identity of rule 3 hold, the
+A version is **pending** (revised by T16, see Revisions) when rules 1, 2, and 4 and the identity of rule 3 hold, the
 attempt is not yet `completed`, and the version was published less than one hour ago (the
 registry's publish time). Pending is reported and does not fail the run; a later run
 decides.
@@ -109,6 +110,8 @@ version, within limit L4; the provenance's IDs alone would not, since the publis
 writes them.
 
 ### Pins
+
+Revised by T16 (see Revisions): the pins also hold the maintainers.
 
 `scripts/published-versions.json` pins what the rules above cannot prove:
 
@@ -172,7 +175,7 @@ permissions here are not a class C question; any write permission added later is
 
 ## Data
 
-`scripts/published-versions.json` (new, code-owned): the pins above, the repository IDs
+Revised by T16 (see Revisions). `scripts/published-versions.json` (new, code-owned): the pins above, the repository IDs
 included. No other data is stored.
 
 ## Edge cases
@@ -210,13 +213,15 @@ included. No other data is stored.
 
 ## Error handling
 
-Fail closed. A network error, a redirect, a non-2xx response from a source that should
+Revised by T16 (see Revisions). Fail closed. A network error, a redirect, a non-2xx response from a source that should
 exist, a body that is not the expected JSON, a missing field, a rate limit, or a failing
 git command makes the version `could not check` and fails the run; nothing is skipped.
 A broken, unknown, or missing entry in `scripts/published-versions.json` (the repository
 IDs included) fails the run.
 
 ## Runbook and documents
+
+Revised by T16 (see Revisions).
 
 - `GOVERNANCE.md` (Releases): the scheduled check replaces the manual comparison.
   - After every release, the approver confirms that a run of the workflow on `main`
@@ -259,7 +264,7 @@ IDs included) fails the run.
 
 - A1: npm and GitHub responses are trusted as the threat model trusts both services; the
   Sigstore signature of the attestation is not verified.
-- L1: GitHub's review history is per run, not per attempt, and names a GitHub user, not a
+- L1 (revised by T16, see Revisions): GitHub's review history is per run, not per attempt, and names a GitHub user, not a
   maintainer: an approval on an earlier attempt, or by a second account an attacker
   controls, passes rule 4. The audit log remains the check for that.
 - L2: A repository admin can disable or change the workflow, delete runs, or rename the
@@ -284,7 +289,7 @@ package contents; opening issues or advisories automatically.
 
 ## Acceptance criteria
 
-- AC-1: A version with a signed tag on `main`, matching provenance, a successful release
+- AC-1 (revised by T16, see Revisions): A version with a signed tag on `main`, matching provenance, a successful release
   run attempt on the tag's commit, and an approval by another user is proven; the
   recorded registry, attestation, run, and review data of `0.0.2` passes rules 2–4 when
   the tag check reports the recorded commit.
@@ -301,7 +306,7 @@ package contents; opening issues or advisories automatically.
   or did not conclude `success` is not proven; an attempt not yet completed is pending
   within one hour of the publish time when rules 1, 2, and 4 hold, and not proven
   otherwise.
-- AC-5: A version whose run has no approval, only rejections, an approval for another
+- AC-5 (revised by T16, see Revisions): A version whose run has no approval, only rejections, an approval for another
   environment, or an approval only by the attempt's triggering actor is not proven.
 - AC-6: A pinned unproven version passes by its pinned integrity alone, without tag,
   attestation, or GitHub requests, and is a finding with any other integrity; any other
@@ -309,7 +314,7 @@ package contents; opening issues or advisories automatically.
 - AC-7: A removed version not pinned, or pinned with another publish time, is a finding;
   a dist-tag on a version that is not proven or pending, a pinned one included, is a
   finding.
-- AC-8: A network error, a redirect, a non-2xx response from a source that should exist,
+- AC-8 (revised by T16, see Revisions): A network error, a redirect, a non-2xx response from a source that should exist,
   malformed JSON, a missing field, a rate limit, a failing git command, or a broken pin
   file fails the run as `could not check`; none of them passes.
 - AC-9: The report lists every version, removed version, and dist-tag with result and
@@ -367,3 +372,9 @@ package contents; opening issues or advisories automatically.
   recreation), Error handling, Data, Runbook and documents (pins, threat model), decision
   5, limit L4, and AC-13. ADR 0012 is unchanged: its decision, proof by tag, provenance,
   run, and approval, covers the binding.
+- Revision 2 (2026-12-04): [T16](T16-published-versions-starter.md) binds rule 4 to the
+  run's starter and to maintainers pinned by their GitHub user IDs
+  ([ADR 0022](../DECISIONS/0022-bind-the-approval-rule-to-the-runs-starter.md)). Wherever
+  this spec describes rule 4, the pins, or the fields rule 3 reads, T16 holds: rules 3 and
+  4, "pending", Pins, Error handling, Data, Runbook and documents, limit L1, and AC-1,
+  AC-5, and AC-8. The other rules stay as they are.

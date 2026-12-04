@@ -3,6 +3,15 @@
 Status: accepted (2026-12-04, Simon Kraus, relayed: "Angenommen", with the six additions
 from the spec review and the budget of 60 lines)
 
+Note (2026-12-04): [T16](T16-published-versions-starter.md) revises three passages here,
+each marked. The tag fetch is not a cause outside the checks: it runs in one step with the
+tag check, and a timeout, a cancellation, a runner failure, or any other failure during
+that step is a failed check, except a fetch error the log shows as git's error before the
+tag check started. G4 and the out-of-scope item on the published-versions check describe
+rule 4 as it was: the check now also requires that the run's starter started the
+publishing attempt, that the starter is a pinned maintainer, and that the approver is
+another pinned maintainer.
+
 ## Goal
 
 The release runbook says when a release run that failed before staging a version may be
@@ -50,7 +59,7 @@ environments), read on 2026-12-04:
   started the re-run (`github.triggering_actor`).
 - G3: "Re-run failed jobs" also re-runs the jobs that depend on them; jobs not re-run keep
   their outputs from the previous attempt, and the new jobs use them.
-- G4: With "Prevent self-reviews" on, the users who initiate a deployment cannot approve
+- G4 (see the note on T16): With "Prevent self-reviews" on, the users who initiate a deployment cannot approve
   it. Whether that is the user who started the current attempt or the user who started the
   initial run is not documented. The runbook ("Two-person rule") states the first as fact,
   and the published-versions check takes the current attempt's triggering actor; with only
@@ -86,8 +95,8 @@ rejection; if no stage exists, the starter ends the release as abandoned (decisi
   failed or was cancelled before its staging step started, and failed for a cause outside
   the checks, as the attempt's log shows it: a network, registry, or artifact service
   error, a runner failure, or a timeout outside a check step (in the tag fetch, an action's
-  setup, the artifact upload or download, or the runner). A timeout during a check step is
-  a failed check. A deployment that waits in `npm-publish` without a
+  setup, the artifact upload or download, or the runner; the tag fetch is revised (see the note on T16)).
+  A timeout during a check step is a failed check. A deployment that waits in `npm-publish` without a
   review request (O1) leaves no log: before cancelling it, the starter tells all
   maintainers the run, the attempt, and that no review request appears, and that message
   is the record of the cause. A check fails when it reports what it checks as wrong: the
@@ -236,7 +245,7 @@ stage from it is never approved.
 
 - Changes to `release.yml`, the rulesets, `.github/allowed_signers`, the environment
   `npm-publish`, or the npm trusted publisher.
-- Changes to the published-versions check: it reads the run attempt the provenance names
+- Changes to the published-versions check (see the note on T16): it reads the run attempt the provenance names
   and its triggering actor (rule 3); the approval it finds (rule 4) is per run, not per
   attempt (threat model, L1), which decision 1 does not change.
 - A fixed time window for a re-run beyond "Ending an abandoned release".

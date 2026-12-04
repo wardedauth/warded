@@ -77,12 +77,16 @@ that no single person or company can stall or capture it.
   was started by them and ended without success before its staging step for a cause
   outside the checks, as the attempt's log, or for a waiting deployment the message
   below, shows it: a network, registry, or artifact service error, a runner failure, a
-  timeout outside a check step (in the tag fetch, an action's setup, the artifact upload
-  or download, or the runner), or a deployment waiting in `npm-publish` without a review
-  request. A check fails when it reports what it checks as wrong: the tag check, the
-  listing of release changes, the install, lint, typecheck, tests, build and pack, the
-  tarball check, the npm version check, or a deployment rejected in `npm-publish`; a
-  timeout during a check step is a failed check. A deployment waiting without a review
+  timeout outside a check step (in an action's setup, the artifact upload or download,
+  or the runner), or a deployment waiting in `npm-publish` without a review request. A
+  check fails when it reports what it checks as wrong: the tag check, the listing of
+  release changes, the install, lint, typecheck, tests, build and pack, the tarball
+  check, the npm version check, or a deployment rejected in `npm-publish`; a timeout
+  during a check step is a failed check. The tag fetch and the tag check run together in
+  one step of each job ("Verify the signed release tag" in `check` and `build`, "Verify
+  the signed release tag after the approval" in `publish`): a timeout, a cancellation, a
+  runner failure, or any other failure during such a step is a failed check, except a
+  fetch error that the log shows as git's error before the tag check started. A deployment waiting without a review
   request leaves no log: before cancelling the run, the starter tells all maintainers
   the run, the attempt, and that no review request appears, and that message records
   the cause; the approver confirms that none reached them.
@@ -113,7 +117,9 @@ that no single person or company can stall or capture it.
   (see "Re-running a release run"). GitHub blocks the person who started the run attempt
   or the one who started the initial run (which one is not documented); the starter
   starts both, so the approver is also never the person who signed the tag or published
-  the release, also after a re-run. The staged version then goes
+  the release, also after a re-run. The published-versions check does not rely on that:
+  it refuses a version whose publishing attempt was not started by the run's starter, or
+  whose approver is not another pinned maintainer. The staged version then goes
   live only when the maintainer who started the release (signed the tag and published
   the GitHub release) approves it on npm. npm does not enforce who approves; this
   runbook does.
@@ -257,9 +263,11 @@ that no single person or company can stall or capture it.
   checks every version of `@warded/core` on npm daily, after every run of the release
   workflow, and on demand ([ADR 0012](docs/DECISIONS/0012-check-published-versions-on-a-schedule.md)).
   A version passes when it is `proven` (a signed tag on `main`, matching provenance, a
-  successful release run of this repository on the tag's commit, and an approval in
-  `npm-publish` by someone other than the person who started that run attempt) or
-  `pinned`; a version released less than an hour ago whose run is still going is
+  successful release run of this repository on the tag's commit, and rule 4: the run's
+  starter, the user who started its first attempt, also started the attempt that
+  published, as both its actor and its triggering actor; the starter is a pinned
+  maintainer; and another pinned maintainer approved the run in `npm-publish`, users
+  compared by their GitHub user ID) or `pinned`; a version released less than an hour ago whose run is still going is
   `pending` (a publish time up to five minutes ahead of the runner's clock counts as
   now). Any other result fails the run.
   - After the approval on npm, the maintainer who started the release confirms that a
@@ -290,11 +298,22 @@ that no single person or company can stall or capture it.
     they told each other at the time; the pull request that pins it names that
     rejection. A finding for any other rejected stage is an incident.
   - The pins in [`scripts/published-versions.json`](scripts/published-versions.json) (the
-    versions the release path cannot prove, the versions removed from the registry, and
-    the IDs GitHub assigned to this repository and its owner) change only through a pull
-    request agreed by all maintainers. A version that cannot be proven, such as one whose
+    versions the release path cannot prove, the versions removed from the registry, the
+    IDs GitHub assigned to this repository and its owner, and the maintainers' GitHub user
+    IDs) change only through a pull request agreed by all maintainers. A version that cannot be proven, such as one whose
     release run is no longer available, is pinned with the reason only after the
     maintainers have checked it, and only once every dist-tag points to a proven version.
+  - The maintainers' pins (`maintainers`, an ID and a login each, at least two) follow the
+    table under "Maintainers". The pull request that adds a maintainer there adds their
+    ID, and its reviewer checks the ID against the login (`gh api users/<login> --jq .id`).
+    A maintainer who becomes emeritus leaves the pins as a retired signing key leaves
+    `.github/allowed_signers`: only once every dist-tag points to a version that remaining
+    maintainers started and approved (otherwise a new release comes first), and the pull
+    request that removes them pins every version they started or approved as unproven,
+    with the reason. While fewer than two maintainers would remain, an emeritus maintainer
+    stays pinned until a new maintainer is pinned. Until removed, the check accepts their
+    account as starter or approver, also for a new release; the environment `npm-publish`
+    no longer lists them as a reviewer, and the audit log remains the check.
   - If this repository is renamed or transferred, it keeps its ID, and every check fails
     until a pull request agreed by all maintainers changes the repository name in the
     script (and, after a transfer, the pinned owner ID) and pins every earlier version

@@ -63,6 +63,48 @@
       }
     }
   },
+  "firstAttempt": {
+    "id": 46670960877,
+    "name": "release",
+    "head_branch": "v0.0.2",
+    "head_sha": "1c5e5d21e266fcc6c1d949265c85f760a965b363",
+    "path": ".github/workflows/release.yml",
+    "display_title": "v0.0.2",
+    "run_number": 1,
+    "event": "release",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "workflow_id": 437057535,
+    "html_url": "https://github.com/wardedauth/warded/actions/runs/46670960877",
+    "created_at": "2026-12-01T14:44:59Z",
+    "updated_at": "2026-12-01T15:04:10Z",
+    "actor": {
+      "login": "skraus2",
+      "id": 64831402,
+      "type": "User"
+    },
+    "run_attempt": 1,
+    "run_started_at": "2026-12-01T14:44:59Z",
+    "triggering_actor": {
+      "login": "skraus2",
+      "id": 64831402,
+      "type": "User"
+    },
+    "head_commit": {
+      "id": "1c5e5d21e266fcc6c1d949265c85f760a965b363"
+    },
+    "repository": {
+      "id": 1477884351,
+      "name": "warded",
+      "full_name": "wardedauth/warded",
+      "private": false,
+      "owner": {
+        "login": "wardedauth",
+        "id": 363091588,
+        "type": "Organization"
+      }
+    }
+  },
   "approvals": [
     {
       "user": {
