@@ -1,5 +1,5 @@
 # 0022 — Bind the published-versions approval rule to the run's starter and the maintainers
-Date: 2026-12-04 · Status: proposed
+Date: 2026-12-04 · Status: accepted
 
 ## Context
 
