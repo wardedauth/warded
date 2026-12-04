@@ -54,14 +54,16 @@ Option 2, with the next patch version after a release that ended without an appr
 
 - The release stays in progress; only its starter re-runs its run, with "Re-run all jobs".
 - A re-run is allowed only if no attempt started its staging step and each failure's cause,
-  as its log shows it, lies outside the checks (network, registry, runner, timeout, or a
-  deployment waiting without a review request, which the starter reports to all
-  maintainers before cancelling it). A failed check or a cause neither the log nor that
-  report shows ends the release; an attempt whose staging step started keeps the existing
-  rules. For an attempt after the first, the approver in `npm-publish` checks the earlier
-  attempts before approving.
-- No window of its own: the starter re-runs or ends the release; ADR 0014 covers a silent
-  starter, who ends a release as abandoned when they do not re-run it. A run is never
+  as its log shows it, lies outside the checks (a network, registry, or artifact service
+  error, a runner failure, a timeout outside a check step, or a deployment waiting without
+  a review request, which the starter reports to all maintainers before cancelling it). A
+  failed check or a cause neither the log nor that report shows rules out a re-run; an
+  attempt whose staging step started keeps the existing rules. For an attempt after the
+  first, the approver in `npm-publish` checks before approving that the starter started it
+  and every earlier attempt, that the release has not ended, and the earlier causes.
+- No window of its own: the starter re-runs the run or ends the release as abandoned, which
+  is also how a release ends when a re-run is ruled out; under ADR 0014, another maintainer
+  ends the release of a silent starter after 14 days and a 3-day notice. A run is never
   re-run after its release ended; such an attempt, or one started by anyone but the
   starter, is cancelled, and a stage from it is never approved.
 - Before approving on npm, the starter checks that they started the attempt that staged,

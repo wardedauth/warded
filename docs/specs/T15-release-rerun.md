@@ -84,14 +84,17 @@ rejection; if no stage exists, the starter ends the release as abandoned (decisi
 - **When (decisions 2 and 7).** Only if every attempt so far was started by the starter,
   failed or was cancelled before its staging step started, and failed for a cause outside
   the checks, as the attempt's log shows it: a network, registry, or artifact service
-  error, a runner failure, or a timeout. A deployment that waits in `npm-publish` without a
+  error, a runner failure, or a timeout outside a check step (in the tag fetch, an action's
+  setup, the artifact upload or download, or the runner). A timeout during a check step is
+  a failed check. A deployment that waits in `npm-publish` without a
   review request (O1) leaves no log: before cancelling it, the starter tells all
   maintainers the run, the attempt, and that no review request appears, and that message
   is the record of the cause. A check fails when it reports what it checks as wrong: the
   tag check, the listing of release changes, the install, lint, typecheck, tests, build and
   pack, the tarball check, the npm version check, or a deployment rejected in
-  `npm-publish`. A failed check, or a cause neither the log nor such a message shows, ends
-  the release (assumption A1).
+  `npm-publish`. A failed check, or a cause neither the log nor such a message shows, rules
+  out a re-run (assumption A1): the release is then ended as abandoned (Ending after a
+  failed run).
 - **How (decision 3).** With "Re-run all jobs", never "Re-run failed jobs" or a single job,
   so the tag check, the listing, the build, and the tarball check run again in the attempt
   that stages, and no job uses an output of an earlier attempt (G3). The artifact
@@ -99,10 +102,12 @@ rejection; if no stage exists, the starter ends the release as abandoned (decisi
   the publish job downloads with the sha256 output of the same attempt's build, so a
   different tarball fails a check.
 - **Second person (decision 2, A3).** For an attempt after the first, the approver in
-  `npm-publish` also checks, before approving its deployment, that every earlier attempt
-  was started by the starter and failed before its staging step for a cause its log, or
-  the starter's message for a waiting deployment, shows outside the checks. If not, the
-  approver rejects the deployment, which ends the release.
+  `npm-publish` also checks, before approving its deployment, that this attempt and every
+  earlier one were started by the starter, that the release has not ended, and that every
+  earlier attempt failed before its staging step for a cause its log, or the starter's
+  message for a waiting deployment, shows outside the checks. If not, the approver rejects
+  the deployment and tells all maintainers; that rules out a re-run, and the release is
+  ended as abandoned.
 - **Not after the end (decision 4).** A run is never re-run after its release has ended,
   whether as approved, as abandoned, or by a rejection. Any maintainer who sees an attempt
   started after the end cancels it and tells all maintainers, so it does not hold the
@@ -110,8 +115,9 @@ rejection; if no stage exists, the starter ends the release as abandoned (decisi
   security incident (`SECURITY.md`) and is never approved, as a stage from an abandoned
   release's run after the cutoff is today.
 - **Wrong re-runner (decisions 1 and 6).** An attempt started by anyone but the starter is
-  cancelled by the starter or the approver, who tell all maintainers; the release ends (fail
-  closed), and the next release uses the next patch version. A stage from it is never
+  cancelled by the starter or the approver, who tell all maintainers; that rules out a
+  further re-run (fail closed), the release is ended as abandoned, and the next release
+  uses the next patch version. A stage from it is never
   approved and is handled as under "Rejecting on npm", with its rule for incidents.
 
 ### Ending after a failed run
@@ -176,13 +182,13 @@ None.
   until GitHub shows it completed, and re-runs all jobs (decision 7, O2).
 - **Transient tag check failure.** The tag check's fetch fails on a network error: the log
   shows the cause outside the check, so the starter may re-run. A signature, form, or
-  version error ends the release.
+  version error rules out a re-run, and the release is ended as abandoned.
 - **Changed `main` between attempts.** A re-run checks the tag against
   `.github/allowed_signers` as it is on `main` at the re-run and lists the release changes
-  up to then. A key removed in between fails the tag check and ends the release; a new
+  up to then. A key removed in between fails the tag check and rules out a re-run; a new
   change to the release files appears in the listing for the approver.
-- **Other maintainer re-ran.** The attempt is cancelled and the release ends (Wrong
-  re-runner above). If it staged anyway, the starter does not approve the stage (decision
+- **Other maintainer re-ran.** The attempt is cancelled and the release is ended as
+  abandoned (Wrong re-runner above). If it staged anyway, the starter does not approve the stage (decision
   6); it is rejected as under "Rejecting on npm", with its rule for incidents.
 - **Re-run during the notice.** The starter may re-run until the release is ended as
   abandoned. An attempt started after the cutoff is cancelled by any maintainer who sees
@@ -203,15 +209,17 @@ None.
 ## Error handling
 
 Fail closed. A failed check, or a failure whose cause neither the log nor the starter's
-message for a waiting deployment shows, ends the release instead of allowing a re-run. An
+message for a waiting deployment shows, rules out a re-run, and the release is ended as
+abandoned (Ending after a failed run), with its cutoff and its steps. An
 attempt not started by the starter, or started after its release ended, is cancelled; a
 stage from it is never approved.
 
 ## Assumptions and limits
 
-- A1: Install, lint, typecheck, tests, and build count as checks: their failure ends the
-  release, also when a test is flaky. A cause outside the checks (a network, registry, or
-  artifact service error, a runner failure, a timeout) must be shown in the log, or for a
+- A1: Install, lint, typecheck, tests, and build count as checks: their failure, a timeout
+  in them included, rules out a re-run, also when a test is flaky. A cause outside the
+  checks (a network, registry, or artifact service error, a runner failure, a timeout
+  outside a check step) must be shown in the log, or for a
   waiting deployment in the starter's message; otherwise the failure counts as a failed
   check. Decision 2 named the tag, tarball, and npm version checks and a rejected
   deployment; counting the other steps as checks too is this spec's reading, for H1.
