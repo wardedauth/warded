@@ -86,6 +86,10 @@ without a comment period, because the project is before its first beta
   checks the tag: a timeout or other failure there is a failed check, except a fetch error
   the log shows before the tag check started. That refines the causes outside the checks of
   [ADR 0021](0021-re-run-a-release-run-that-failed-before-staging.md), which stays as it is.
+  Revised by [T17](../specs/T17-vanished-release-tag.md) (2026-12-04): the exception
+  covers only a transport error, where git could not reach GitHub or read its answer; a
+  missing release tag or `main` is a failed check, and a missing release tag is also a
+  security incident.
 - ADR 0012 stays as it is; this ADR refines its approval rule. Revisit if GitHub starts
   recording approvals per attempt, or documents which user "Prevent self-reviews" blocks
   on a re-run.

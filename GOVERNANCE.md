@@ -86,14 +86,20 @@ that no single person or company can stall or capture it.
   one step of each job ("Verify the signed release tag" in `check` and `build`, "Verify
   the signed release tag after the approval" in `publish`): a timeout, a cancellation, a
   runner failure, or any other failure during such a step is a failed check, except a
-  fetch error that the log shows as git's error before the tag check started. A deployment waiting without a review
+  transport error: git's error in the log, before the tag check started, shows that git
+  could not reach GitHub or read its answer (a network, DNS, TLS, or HTTP server error).
+  Git reporting that the release tag or `main` does not exist is a failed check, and a
+  missing release tag is also a security incident ([SECURITY.md](SECURITY.md)): no `v*`
+  tag is ever deleted. A deployment waiting without a review
   request leaves no log: before cancelling the run, the starter tells all maintainers
   the run, the attempt, and that no review request appears, and that message records
   the cause; the approver confirms that none reached them.
   - Otherwise (a failed check, a cause neither the log nor that message shows, or GitHub
     refusing a re-run), the starter ends the release as abandoned (see "Ending an
     abandoned release") and tells all maintainers the release, its version, the run, the
-    failed attempt, and its cause; the cutoff is when GitHub shows the run completed. If
+    failed attempt, and its cause; the cutoff is when GitHub shows the run completed. For
+    a missing release tag they also report the incident with the run, the attempt, and
+    git's error. If
     an attempt started its staging step, no re-run follows: once the run has completed, a
     stage from a failed attempt is rejected as under "Rejecting on npm", which ends the
     release, and without a stage the starter ends the release as abandoned.
