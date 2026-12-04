@@ -1,6 +1,6 @@
 # 0003 — Database sessions with hashed tokens
 
-Date: 2026-11-30 · Status: accepted
+Date: 2026-11-30 · Status: superseded by [0016](0016-versioned-256-bit-tokens-hashed-with-sha-384.md)
 
 ## Context
 

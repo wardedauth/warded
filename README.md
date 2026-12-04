@@ -39,7 +39,7 @@ Warded is built around three promises:
   ([ADR 0002](docs/DECISIONS/0002-web-standards-runtime.md)).
 - **Database sessions with hashed tokens.** No long-lived JWTs by default; sessions can
   be revoked at once, and a database leak yields no usable tokens
-  ([ADR 0003](docs/DECISIONS/0003-database-sessions.md)).
+  ([ADR 0016](docs/DECISIONS/0016-versioned-256-bit-tokens-hashed-with-sha-384.md)).
 - **Your schema stays yours.** A small, typed storage interface, documented instead of
   hidden.
 - **Plugins cannot weaken the core.** Plugins are namespaced (`@warded/*`) and versioned
