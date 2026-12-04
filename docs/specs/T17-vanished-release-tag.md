@@ -33,10 +33,7 @@ runbook change: "Ja, danach ändern".
 4. (Revision 1.) After a failed check in a tag step and before the release ends, the
    starter compares the tag `vX.Y.Z` on GitHub (`git ls-remote`) with the tag object they
    shared before the push. A tag that is missing or points to another object is a
-   security incident, reported as under 3 with the tag object found. So is a tag check
-   that fails for the tag itself (missing, signer, or commit) after an earlier tag step
-   of the same run passed for it, whatever the comparison shows: a tag restored to its
-   object leaves only that trace.
+   security incident, reported as under 3 with the tag object found.
 
 Proposed runbook text, replacing the end of the sentence on the shared step:
 

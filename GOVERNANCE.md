@@ -93,10 +93,8 @@ that no single person or company can stall or capture it.
   missing release tag is also a security incident ([SECURITY.md](SECURITY.md)). After a
   failed check in such a step and before the release ends, the starter compares the tag
   on GitHub (`git ls-remote origin refs/tags/vX.Y.Z`) with the tag object they shared
-  before the push: a tag that is missing or points to another object is an incident too,
-  and so is a tag check that fails for the tag itself (missing, signer, or commit) after
-  an earlier tag step of the same run passed for it. No `v*` tag is ever deleted or
-  moved. A
+  before the push: a tag that is missing or points to another object is an incident too.
+  No `v*` tag is ever deleted or moved. A
   deployment waiting without a review
   request leaves no log: before cancelling the run, the starter tells all maintainers
   the run, the attempt, and that no review request appears, and that message records
