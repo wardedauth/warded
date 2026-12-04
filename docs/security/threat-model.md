@@ -116,7 +116,13 @@ on a tag outside `main`. The settings below carry that part: only the environmen
 `npm-publish` can reach npm, and its approver checks that the tag is on `main`. While
 the trusted publisher allows staging only (below), it can only stage, and a staged
 version goes live only when the maintainer who started the release approves it on npm
-after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases).
+after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases). Only
+that maintainer re-runs a release run, with all its jobs, only one whose attempts all
+failed before staging for a cause outside the checks, and never after its release ended;
+the approver in `npm-publish` checks the earlier attempts, and the npm approval checks
+that the starter started the attempt that staged. Only the runbook sets that limit: any
+account with write access can re-run a run, and GitHub does not document which user
+"Prevent self-reviews" blocks on a re-run.
 
 **Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
 the starter can end a release 14 days after its GitHub release without an approval of its
@@ -142,8 +148,8 @@ maintainer who approves on npm (the trusted publisher):
   approving code-owner review for the paths in `.github/CODEOWNERS`, given after the
   last push; no force pushes, no deletion, an empty bypass list;
 - environment `npm-publish`: the maintainers are the required reviewers, the person who
-  started the run cannot approve it, administrators cannot bypass it, and only `v*` tags
-  can deploy to it;
+  started the run attempt or the initial run (which one GitHub blocks is not documented)
+  cannot approve it, administrators cannot bypass it, and only `v*` tags can deploy to it;
 - npm: the trusted publisher of `@warded/core` is `wardedauth/warded`, workflow
   `release.yml`, environment `npm-publish`, set only after the environment is
   protected; no other trusted publisher exists for any `@warded` package. Its only

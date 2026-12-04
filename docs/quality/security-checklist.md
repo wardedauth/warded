@@ -366,6 +366,12 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
   incident rule only when the stage matches its release's run, no check failed (a check that
   cannot be done counts as failed), and the audit log shows no unagreed change? Does the monthly
   look reject every stage that does not match the run of a release in progress?
+- Does only the starter re-run a release run, with "Re-run all jobs", only when every attempt
+  so far failed before its staging step for a cause outside the checks and never after the
+  release ended? Do the approver in `npm-publish` (the earlier attempts) and the npm approver
+  (who started the staging attempt) check it, is an attempt by anyone else or after the end
+  cancelled and its stage never approved, and does the next release after one that ended
+  without an approval use the next patch version?
 - Does the npm approver read the provenance's signing certificate from the Sigstore transparency
   log entry that the staging attempt's log names, never from npm, and refuse the approval when
   the entry is missing or a field is missing or differs? After the approval, is the published
