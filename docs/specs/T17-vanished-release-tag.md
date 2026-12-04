@@ -1,6 +1,6 @@
 # T17 — A vanished release tag is a failed check and an incident
 
-Status: draft (2026-12-04)
+Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen")
 
 ## Goal
 
