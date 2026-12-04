@@ -93,12 +93,11 @@ that no single person or company can stall or capture it.
   missing release tag is also a security incident ([SECURITY.md](SECURITY.md)). After a
   failed check in such a step and before the release ends, the starter compares the tag
   on GitHub (`git ls-remote origin refs/tags/vX.Y.Z`) with the tag object they shared
-  before the push: a tag that is missing or points to another object is an incident too.
-  They also check that tag object locally: with their own tag (`git rev-parse vX.Y.Z`
-  gives the shared object), the run's head commit checked out, and `main` fetched, they
-  run `scripts/verify-release-tag.sh vX.Y.Z refs/remotes/origin/main`. If it passes
-  there, the failure came from a changed tag or `main` and is an incident too. No `v*`
-  tag is ever deleted or moved. A deployment waiting without a review
+  before the push: a tag that is missing or points to another object is an incident too,
+  and so is a tag check that fails for the tag itself (missing, signer, or commit) after
+  an earlier tag step of the same run passed for it. No `v*` tag is ever deleted or
+  moved. A
+  deployment waiting without a review
   request leaves no log: before cancelling the run, the starter tells all maintainers
   the run, the attempt, and that no review request appears, and that message records
   the cause; the approver confirms that none reached them.
@@ -106,8 +105,8 @@ that no single person or company can stall or capture it.
     refusing a re-run), the starter ends the release as abandoned (see "Ending an
     abandoned release") and tells all maintainers the release, its version, the run, the
     failed attempt, and its cause; the cutoff is when GitHub shows the run completed. For
-    an incident on the tag step they also report it with the run, the attempt, the
-    failing step and its output, and the tag object they found. If
+    a missing or moved release tag they also report the incident with the run, the
+    attempt, git's error, and the tag object they found. If
     an attempt started its staging step, no re-run follows: once the run has completed, a
     stage from a failed attempt is rejected as under "Rejecting on npm", which ends the
     release, and without a stage the starter ends the release as abandoned.
