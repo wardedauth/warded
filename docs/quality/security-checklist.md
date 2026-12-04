@@ -372,8 +372,9 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
   (who started the staging attempt) check it, is an attempt by anyone else or after the end
   cancelled and its stage never approved, and does the next release after one that ended
   without an approval use the next patch version? In the step that fetches and checks the
-  tag, is only a transport error a cause outside the checks, and is a release tag that git
-  reports as missing a failed check and a security incident?
+  tag, is only a transport error a cause outside the checks, and after a failed check there,
+  does the starter compare the tag on GitHub with the tag object shared before the push, so
+  that a missing or moved release tag is a security incident?
 - Does the npm approver read the provenance's signing certificate from the Sigstore transparency
   log entry that the staging attempt's log names, never from npm, and refuse the approval when
   the entry is missing or a field is missing or differs? After the approval, is the published

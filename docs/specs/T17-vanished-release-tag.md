@@ -1,6 +1,7 @@
 # T17 — A vanished release tag is a failed check and an incident
 
-Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen")
+Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen"); revision 1
+(2026-12-04, see Revisions)
 
 ## Goal
 
@@ -29,6 +30,10 @@ runbook change: "Ja, danach ändern".
    ([SECURITY.md](../../SECURITY.md)): no `v*` tag is deleted, moved, or created again.
    The starter ends the release as abandoned, as for any failed check, and reports the
    incident with the run, the attempt, and git's error.
+4. (Revision 1.) After a failed check in a tag step and before the release ends, the
+   starter compares the tag `vX.Y.Z` on GitHub (`git ls-remote`) with the tag object they
+   shared before the push. A tag that is missing or points to another object is a
+   security incident, reported as under 3 with the tag object found.
 
 Proposed runbook text, replacing the end of the sentence on the shared step:
 
@@ -42,12 +47,13 @@ Proposed runbook text, replacing the end of the sentence on the shared step:
 ## Documents
 
 - `GOVERNANCE.md`, "Re-running a release run": the sentence on the shared step as
-  above; the "Otherwise" item names the incident report for a missing release tag.
+  above, and the comparison of Behaviour 4; the "Otherwise" item names the incident
+  report for a missing or moved release tag.
 - Spec T16: decision 4 and the runbook item "Re-running a release run" carry a revision
   note that points here; their wording stays readable as history.
 - ADR 0022: the consequence on the tag step carries the same revision note.
 - `docs/quality/security-checklist.md`, section 13: the re-run question also asks whether
-  a missing release tag counts as a failed check and an incident.
+  a missing or moved release tag counts as an incident (Behaviour 4).
 - The threat model does not repeat the exception and stays as it is.
 
 ## Out of scope
@@ -62,8 +68,18 @@ All are checked by reading the diff.
 - AC-1 (manual): in `GOVERNANCE.md` the only exception on the shared tag step is a
   transport error as in Behaviour 1; a missing ref is a failed check (Behaviour 2).
 - AC-2 (manual): `GOVERNANCE.md` makes a missing release tag a security incident that
-  ends the release as abandoned and is reported (Behaviour 3).
+  ends the release as abandoned and is reported (Behaviour 3), and has the starter
+  compare the tag with the shared tag object, a moved tag being an incident too
+  (Behaviour 4).
 - AC-3 (manual): spec T16 (decision 4 and the runbook item) and ADR 0022 carry a revision
   note pointing to this spec; checklist section 13 asks the question.
 - AC-4 (manual): the diff changes only Markdown; `release.yml`, scripts, and rulesets are
   unchanged.
+
+## Revisions
+
+- Revision 1 (2026-12-04, Simon Kraus, relayed: "Ja, A"): a moved release tag is the same
+  tampering signal as a missing one, but it fails only the tag check. Behaviour 4 has the
+  starter compare the tag on GitHub with the shared tag object before the release ends,
+  so a missing or moved tag is a security incident. The proposed runbook text above is
+  kept as accepted; `GOVERNANCE.md` adds the comparison.

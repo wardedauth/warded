@@ -89,9 +89,12 @@ that no single person or company can stall or capture it.
   transport error: git's error in the log, before the tag check started, shows that git
   could not reach GitHub or read its answer (a network, DNS, TLS, or HTTP 5xx error; an
   answer such as "repository not found" or an access error is not one).
-  Git reporting that the release tag or `main` does not exist is a failed check, and a
-  missing release tag is also a security incident ([SECURITY.md](SECURITY.md)): no `v*`
-  tag is ever deleted. A deployment waiting without a review
+  Git reporting that the release tag or `main` does not exist is a failed check. After a
+  failed check in such a step and before the release ends, the starter compares the tag
+  on GitHub (`git ls-remote origin refs/tags/vX.Y.Z`) with the tag object they shared
+  before the push: a tag that is missing or points to another object is also a security
+  incident ([SECURITY.md](SECURITY.md)), as no `v*` tag is ever deleted or moved. A
+  deployment waiting without a review
   request leaves no log: before cancelling the run, the starter tells all maintainers
   the run, the attempt, and that no review request appears, and that message records
   the cause; the approver confirms that none reached them.
@@ -99,8 +102,8 @@ that no single person or company can stall or capture it.
     refusing a re-run), the starter ends the release as abandoned (see "Ending an
     abandoned release") and tells all maintainers the release, its version, the run, the
     failed attempt, and its cause; the cutoff is when GitHub shows the run completed. For
-    a missing release tag they also report the incident with the run, the attempt, and
-    git's error. If
+    a missing or moved release tag they also report the incident with the run, the
+    attempt, git's error, and the tag object they found. If
     an attempt started its staging step, no re-run follows: once the run has completed, a
     stage from a failed attempt is rejected as under "Rejecting on npm", which ends the
     release, and without a stage the starter ends the release as abandoned.

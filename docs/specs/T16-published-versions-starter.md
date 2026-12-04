@@ -298,5 +298,5 @@ all three parts of rule 4 hold.
 - Revision 1 (2026-12-04, accepted the same day, Simon Kraus, relayed: "Ja, angenommen"):
   [T17](T17-vanished-release-tag.md) narrows the exception of decision 4 to a transport
   error, where git could not reach GitHub or read its answer. Git reporting that the
-  release tag or `main` does not exist is a failed check, and a missing release tag is
-  also a security incident. Decision 4 and the runbook item above are kept as history.
+  release tag or `main` does not exist is a failed check, and a missing or moved release
+  tag is also a security incident. Decision 4 and the runbook item above are kept as history.
