@@ -116,7 +116,11 @@ on a tag outside `main`. The settings below carry that part: only the environmen
 `npm-publish` can reach npm, and its approver checks that the tag is on `main`. While
 the trusted publisher allows staging only (below), it can only stage, and a staged
 version goes live only when the maintainer who started the release approves it on npm
-after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases).
+after checking it against the release run on GitHub (`GOVERNANCE.md`, Releases). Only
+that maintainer re-runs a release run, with all its jobs, only one whose attempts all
+failed before staging for a cause outside the checks, and never after its release ended;
+the approver in `npm-publish` checks the earlier attempts, and the npm approval checks
+that the starter started the attempt that staged.
 
 **Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
 the starter can end a release 14 days after its GitHub release without an approval of its

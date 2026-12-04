@@ -65,10 +65,41 @@ that no single person or company can stall or capture it.
 - **Start one release at a time.** GitHub keeps only one waiting run, and a further
   release cancels the queued one. A release is in progress from its GitHub release until
   its staged version is approved on npm and a run of the published-versions workflow
-  lists it as `proven`, until its staged version is rejected or its run fails without
-  staging a version, or until it is ended as abandoned (see "Ending an abandoned
-  release"). The release run ends before the approval on npm, so the end of the run does
-  not end the release. The next release starts only after that.
+  lists it as `proven`, until its staged version is rejected, or until it is ended as
+  abandoned (see "Ending an abandoned release"). The release run ends before the approval
+  on npm, so the end of the run does not end the release, and neither does a run that
+  failed before staging (see the next item). The next release starts only after that.
+- **Re-running a release run.** A run failed before staging when an attempt concluded as
+  failed or cancelled and no attempt started its staging step ("Stage on npm"); its
+  release stays in progress ([ADR 0021](docs/DECISIONS/0021-re-run-a-release-run-that-failed-before-staging.md)).
+  Only the maintainer who started the release re-runs its run, only with "Re-run all
+  jobs" (never "Re-run failed jobs" or a single job), and only if every attempt so far
+  was started by them and failed or was cancelled before its staging step for a cause
+  outside the checks, as the attempt's log shows it: a network, registry, or artifact
+  service error, a runner failure, or a timeout outside a check step (in the tag fetch, an
+  action's setup, the artifact upload or download, or the runner). A check fails when it
+  reports what it checks as wrong: the tag check, the listing of release changes, the
+  install, lint, typecheck, tests, build and pack, the tarball check, the npm version
+  check, or a deployment rejected in `npm-publish`; a timeout during a check step is a
+  failed check. A deployment waiting in `npm-publish` without a review request leaves no
+  log: before cancelling the run, the starter tells all maintainers the run, the attempt,
+  and that no review request appears, and that message records the cause.
+  - Otherwise (a failed check, a cause neither the log nor that message shows, or GitHub
+    refusing a re-run), the starter ends the release as abandoned (see "Ending an
+    abandoned release") and tells all maintainers the release, its version, the run, the
+    failed attempt, and its cause; the cutoff is when GitHub shows the run completed. If
+    an attempt started its staging step, no re-run follows: once the run has completed, a
+    stage from a failed attempt is rejected as under "Rejecting on npm", which ends the
+    release, and without a stage the starter ends the release as abandoned.
+  - A run is never re-run after its release ended. Any maintainer who sees an attempt
+    started after the end cancels it; the starter or the approver cancels one started by
+    anyone but the starter, and the release is then ended as abandoned. Either way they
+    tell all maintainers. A stage from such an attempt is never approved and is rejected
+    as under "Rejecting on npm", with its rule for incidents; one from an attempt after
+    the end is always an incident.
+  - A version whose release ended without an approval on npm is never staged again: the
+    next release uses the next patch version (version bump, signed tag, GitHub release).
+    No `v*` tag is deleted, moved, or created again for the same version.
 - **Checks.** Every job verifies the tag against `.github/allowed_signers` as it is on
   `main` before it installs anything, and the publish job verifies it again after the
   approval. The check and build jobs run without the publishing credential; the publish
@@ -76,9 +107,11 @@ that no single person or company can stall or capture it.
   version of the tag.
 - **Two-person rule:** every release needs two maintainers, each with their own
   approval. Staging waits in the protected environment `npm-publish` until a maintainer
-  other than the one who started the run approves. GitHub blocks only the person who
-  started the current run attempt, so the approver is also never the person who signed
-  the tag or published the release, also after a re-run. The staged version then goes
+  other than the one who started the run approves. Only the starter re-runs a release run
+  (see "Re-running a release run"). GitHub blocks the person who started the run attempt
+  or the one who started the initial run (which one is not documented); the starter
+  starts both, so the approver is also never the person who signed the tag or published
+  the release, also after a re-run. The staged version then goes
   live only when the maintainer who started the release (signed the tag and published
   the GitHub release) approves it on npm. npm does not enforce who approves; this
   runbook does.
@@ -88,8 +121,12 @@ that no single person or company can stall or capture it.
   scripts since the last release, as listed on the summary page and in the history of
   those files on `main`, was agreed by all maintainers; and the required settings below
   are unchanged (organization audit log). The listing runs from the tagged commit, so
-  the history on GitHub is the reference. If anything does not match, the approver
-  rejects the deployment and tells the other maintainers.
+  the history on GitHub is the reference. For an attempt after the first, the approver
+  also checks that the starter started it and every earlier attempt, that the release has
+  not ended, and that every earlier attempt failed before its staging step for a cause
+  outside the checks, as its log, or the starter's message for a waiting deployment,
+  shows it. If anything does not match, the approver rejects the deployment and tells the
+  other maintainers.
 - **Approving on npm.** The maintainer who started the release approves on npmjs.com
   (the package's staged versions). An approval with `npm stage approve` needs an
   interactive `npm login`, which is logged out right after and followed by `npm token
@@ -109,6 +146,9 @@ that no single person or company can stall or capture it.
     concluded `success`; and the deployment of that attempt was approved in `npm-publish`
     by the other maintainer. A run or attempt under the same tag name alone does not
     count;
+  - the attempt that staged the version was started by the starter (its triggering actor
+    on GitHub), and every earlier attempt of the run failed or was cancelled before its
+    staging step started;
   - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
     npm does not show the stage ID on npmjs.com, so an approval with `npm stage approve`
     uses the ID that `npm stage list` shows for this stage, and where that attempt's
@@ -162,9 +202,10 @@ that no single person or company can stall or capture it.
   matches its release's run and is rejected because its attempt failed after npm
   accepted it (a network error on the response, a cancelled job), because of a wrong
   dist-tag, or because its release was abandoned and no incident under "Ending an
-  abandoned release" applies. A rejection ends the release, and a rejected version number
-  is never staged again: the next release uses the next patch version (version bump,
-  signed tag, GitHub release). A re-run of a run that already staged its
+  abandoned release" applies. A rejection ends the release, and a rejected version number,
+  like the version of any release that ended without an approval on npm, is never staged
+  again: the next release uses the next patch version (version bump, signed tag, GitHub
+  release). A re-run of a run that already staged its
   version fails at staging; the starter approves only the stage whose shasum matches the
   summary of the attempt that staged it. npm signs the provenance before the upload, so a
   re-run still prints a transparency log entry of its own; the entry that counts is the
