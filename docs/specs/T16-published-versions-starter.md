@@ -1,6 +1,8 @@
 # T16 — Bind the published-versions approval rule to the run's starter
 
-Status: draft
+Status: accepted (2026-12-04, Simon Kraus, relayed: "Ja, angenommen", with the review
+changes: the run's starter from the first attempt plus `actor`, an emeritus maintainer
+pinned while fewer than two remain, decision 4 covering all three tag steps; budget 110)
 
 ## Goal
 
@@ -12,8 +14,9 @@ approved it in `npm-publish`.
 
 Hardening of the published-versions check
 ([ADR 0012](../DECISIONS/0012-check-published-versions-on-a-schedule.md), spec
-[T10](T10-published-versions-check.md)), as defense in depth. Tracked in a public issue
-that Simon opens (decision 2); the slice's pull request closes it.
+[T10](T10-published-versions-check.md)), as defense in depth. Tracked in
+[issue #33](https://github.com/wardedauth/warded/issues/33) (decision 2); the slice's pull
+request closes it.
 
 Rule 4 today accepts an `approved` review for `npm-publish` by any user other than the
 triggering actor of the attempt that published. It does not read who started the run, and

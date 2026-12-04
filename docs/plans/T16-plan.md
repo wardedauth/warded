@@ -26,7 +26,7 @@ is a significant change and needs the approval of all maintainers in this pull r
 (ADR 0010, "Changes to this document"). The script and the pin file are code-owned (ADR
 0007, ADR 0012). Before the merge, once all maintainers have approved, ADR 0022 and its
 index row change from `proposed` to `accepted`. AC-8 runs after the merge. The pull
-request closes the public issue Simon opens (decision 2).
+request closes [issue #33](https://github.com/wardedauth/warded/issues/33) (decision 2).
 
 ## Adapter
 
@@ -53,5 +53,5 @@ the maintainer pins that S1 adds.
 ## Decisions before delivery
 
 None open. Decisions 1–4 of the spec are Simon's (2026-12-04, relayed: "Ja, alle A").
-Decision 1 is recorded in ADR 0022, which lands with S1. Simon opens the public issue
-before S1's pull request.
+Decision 1 is recorded in ADR 0022, which lands with S1. The public issue is
+[#33](https://github.com/wardedauth/warded/issues/33), opened by Simon.
