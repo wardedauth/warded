@@ -5,7 +5,7 @@ Status: draft (2026-12-04), waiting for acceptance (H1)
 ## Goal
 
 Each tag step of the release workflow prints the tag object it fetched and the `main`
-commit it checks against before the tag check runs, and the runbook compares that tag
+commit it checks against before any check of the tag object, and the runbook compares that tag
 object with the one the starter shared before the push.
 
 ## Context
@@ -54,18 +54,21 @@ release tag check: v0.0.4 may be released
 To print both lines first, the script resolves `MAIN_REF` (its full-ref check, its
 lookup, and its peeling to a commit) right after the tag ref, before it checks the tag
 object's type and name (decision 1). Every reason and exit status stays; only that
-resolution moves earlier, and the checks of the tag object keep their order. If git
-cannot read the type of the object the tag ref points to, the script fails with today's
-reason for that case ("not an annotated tag") and exit status 1, before the tag line. The
-script's header comment names the two lines and the new order. The lines carry only ref names,
+resolution moves earlier, and the checks of the tag object keep their order. A tag ref
+whose object is missing already fails at the exact lookup (`git show-ref --verify`
+refuses it as a bad ref; observed with git 2.56.1), with today's reason "no tag" and no
+line. If git cannot read the type of an object that exists (a corrupted object), the
+script fails with today's reason for that case ("not an annotated tag") and exit status
+1 (`|| fail`), before the tag line; this cannot happen after the workflow's fetch and is
+covered by review, not by a test. The script's header comment names the two lines and the new order. The lines carry only ref names,
 object IDs, and git's object type: the tag name has passed the form check before, and
 nothing from the tag object's content (tagger, message, signature) is printed, so a tag
 message cannot write to the log or issue a workflow command.
 
 When resolving fails, the script fails as today and prints what it resolved so far:
 
-- a name that is not `vX.Y.Z`, no ref `refs/tags/TAG`, or an object whose type git
-  cannot read: no line;
+- a name that is not `vX.Y.Z`, no ref `refs/tags/TAG`, a tag ref whose object is
+  missing, or an object whose type git cannot read: no line;
 - `MAIN_REF` that is not a full ref name, is missing, or does not peel to a commit: the
   tag line only.
 
@@ -97,8 +100,8 @@ starter shared before the push.
   check does not match: the approver rejects the deployment, the starter does not approve
   on npm, and the mismatch is a security incident.
 - A tag step whose log has no tag line failed before the script resolved the tag (a fetch
-  error, a missing ref, or, outside the workflow, an object git cannot read); the rules of
-  today for such a step stay as they are.
+  error, a missing ref or object, or, outside the workflow, an object git cannot read);
+  the rules of today for such a step stay as they are.
 - **Ending a release without an approval on npm** (Q2, open for H1): a release can end
   with no failed tag step and no approval, for example after failed tests or a rejection
   in `npm-publish` for another reason. Today "Ending an abandoned release" does the checks
@@ -123,8 +126,11 @@ pending deployments with
 confirmation to all maintainers that no review request reached them records what the
 call returned for `npm-publish`: listed or not, its reviewers, and
 `current_user_can_approve` (which only the caller sees). The starter cancels only after
-that confirmation; a call made after the cancel shows nothing and does not count. The
-rest of that item, and who decides whether the cause is shown, stay as they are.
+that confirmation; a call made after the cancel shows nothing and does not count.
+Without that confirmation the cause is not shown, no re-run follows, and the starter ends
+the release as abandoned, as that item says today. The recorded result is for the record
+only: apart from Q1 it changes no decision, and the rest of that item, and who decides
+whether the cause is shown, stay as they are.
 
 GitHub's documentation (REST "Get pending deployments for a workflow run", read on
 2026-12-04): the call lists the environments of a run that wait for protection rules,
@@ -145,7 +151,8 @@ cause outside the checks.
   which the approver checks is the tagged commit on `main`, the same limit as for the tag
   check itself.
 - `docs/quality/security-checklist.md`, section 13: the tag-check question asks whether
-  the tag check prints the fetched tag object and the `main` commit before any check,
+  the tag check prints the fetched tag object and the `main` commit before any check of
+  the tag object,
   from git only, and whether the runbook compares the tag object with the shared one.
 - ADR 0023 records decisions 1 to 3. Decision 4 is runbook text only and is recorded here.
 - Spec T17: no change. Its out-of-scope item on `release.yml` and the scripts stays as
@@ -179,8 +186,10 @@ None. The lines go to the job log only, not to the job summary (decision 2).
 - **The starter shared an abbreviated ID:** the comparison uses the full ID from the
   starter's own `git rev-parse refs/tags/vX.Y.Z`; the runbook asks for the full ID to be
   shared.
-- **The tag ref points to an object git cannot read** (possible only outside the
-  workflow, where the fetch brings the object): no tag line, today's reason, exit 1.
+- **The tag ref points to a missing object:** the exact lookup refuses it; no tag line,
+  "no tag", exit 1.
+- **The tag ref points to an existing object git cannot read** (a corrupted object,
+  possible only outside the workflow): no tag line, "not an annotated tag", exit 1.
 - **`MAIN_REF` points to a tree or blob:** the tag line only, then today's reason.
 - **A re-run after a transport error:** the failed step has no tag line; the re-run's
   tag lines are compared like the others.
@@ -244,13 +253,15 @@ Asked as class C questions on #36; his answers, verbatim:
   status 1. A lightweight tag prints type `commit`.
 - AC-3: With a missing or non-full `MAIN_REF`, or one that points to a tree or blob, the
   script prints the tag line only and fails with today's reason and exit status 1; with a
-  bad name, no ref `refs/tags/TAG`, or a tag ref whose object git cannot read, it prints
+  bad name, no ref `refs/tags/TAG`, or a tag ref whose object is missing, it prints
   no line and fails with today's reason and exit status 1.
 - AC-4: Nothing from the tag object's content reaches standard output: a signed tag whose
   message holds `::warning::`, a fake tag line, and the starter's email prints only the
   two lines and the success line.
-- AC-5: Every reason and exit status of the tag check stays as today (the existing attack
-  tests pass unchanged apart from reading standard output), and `release.yml` is
+- AC-5: Each input of the existing attack tests keeps its reason and exit status (the
+  tests pass unchanged apart from reading standard output); the one accepted exception is
+  the precedence of decision 1, where a missing or non-full `MAIN_REF` is now reported
+  before a lightweight tag or a tag of another name, and `release.yml` is
   unchanged (its attack tests pass).
 - AC-6 (manual): `GOVERNANCE.md`, the threat model, and checklist section 13 say what
   Runbook and Documents require, including the pending-deployments call, Q1 and Q2 as
@@ -265,7 +276,7 @@ Asked as class C questions on #36; his answers, verbatim:
 |---|---|
 | AC-1 | `scripts/test/verify-release-tag.test.ts` "accepts a tag on main, signed by an allowed key, matching the version" (extended: standard output) |
 | AC-2 | same file, new "prints the fetched tag object and main before any check", over the refused cases |
-| AC-3 | same file, cases "refuses when the main ref does not exist", "refuses a MAIN_REF that is not a full ref name", "looks the tag up only as refs/tags/TAG", "refuses a name that is not vMAJOR.MINOR.PATCH" (extended: standard output), and new cases for a `MAIN_REF` on a tree or blob and a tag ref whose object is missing |
+| AC-3 | same file, cases "refuses when the main ref does not exist", "refuses a MAIN_REF that is not a full ref name", "looks the tag up only as refs/tags/TAG", "refuses a name that is not vMAJOR.MINOR.PATCH" (extended: standard output), and new cases for a `MAIN_REF` on a tree or blob and a tag ref whose object is missing ("no tag") |
 | AC-4 | same file, new "prints nothing from the tag object's content" |
 | AC-5 | the existing tests of `verify-release-tag.test.ts` and `release-workflow.test.ts` |
 | AC-6 | manual (Simon, in the pull request) |

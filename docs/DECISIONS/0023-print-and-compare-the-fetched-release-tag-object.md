@@ -27,8 +27,8 @@ the runbook do with it?
 **Where it is printed.**
 
 - **In the tag check script.** It prints the lines right after resolving the tag ref and
-  `main`, before any check. The workflow stays unchanged; all three tag steps and a local
-  run print the same; the script's tests cover it. A missing `main` is then reported
+  `main`, before any check of the tag object. The workflow stays unchanged; all three
+  tag steps and a local run print the same; the script's tests cover it. A missing `main` is then reported
   before a lightweight tag or a tag of another name. The script is a release file like
   the workflow.
 - **In the workflow.** Two lines in each tag step between the fetch and the check. Matches
