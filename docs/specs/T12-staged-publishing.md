@@ -2,7 +2,8 @@
 
 Status: accepted (2026-12-02, Simon Kraus, relayed: "angenommen"); revision 1
 accepted (2026-12-02, Simon Kraus, relayed: "Angenommen, beides ja"; see Revisions);
-revision 2 accepted (2026-12-03, Simon Kraus: "Angenommen")
+revision 2 accepted (2026-12-03, Simon Kraus: "Angenommen"); revision 3 (2026-12-04,
+Simon Kraus, relayed: "Ja, A") orders the Ending bullet as the runbook does
 
 ## Goal
 
@@ -238,16 +239,15 @@ access blocks every later release, and the monthly look never rejects its stage.
 - **Ending (decision 8).** The maintainer who ends the release first cancels its run if it
   has not completed (cancelling also stops a deployment waiting in `npm-publish`) and waits
   until GitHub shows the run completed; that moment is the cutoff for stages from the run.
-  The release ends when its staged version is rejected or, if the run staged none, at the
-  cutoff. Then they do the
-  checks under Approval on npm that need no approval, as the starter would (the tag object
-  is the one the starter shared before the push), and reject, each as under "Rejecting on
-  npm" (the record, the tarball, the audit log, the run match): the release's staged
-  version, if any, and every other stage that does not match the run of a release in
-  progress, each of those as an incident. They then tell all maintainers the reason for
-  abandoning, the run they cancelled, and the record of each rejected stage. A staged
-  version approved on npm before it is rejected ends the release as approved, not as
-  abandoned.
+  Then they do the checks under Approval on npm that need no approval, as the starter
+  would (the tag object is the one the starter shared before the push), and reject, each
+  as under "Rejecting on npm" (the record, the tarball, the audit log, the run match): the
+  release's staged version, if any, and every other stage that does not match the run of
+  a release in progress, each of those as an incident. The release ends when its staged
+  version is rejected or, if the run staged none, at the cutoff. They then tell all
+  maintainers the reason for abandoning, the run they cancelled, and the record of each
+  rejected stage. A staged version approved on npm before it is rejected ends the release
+  as approved, not as abandoned.
 - **Incidents (decisions 8 and 9).** Rejecting the staged version of an abandoned release is
   not a security incident only if the stage matches the run of its release (as under
   "Rejecting on npm"); no check under "Before approving" or "Approving on npm" failed, in
@@ -621,3 +621,7 @@ publish job ran a step, and the `0.0.3` run had one attempt.
   (Simon Kraus, relayed: "Ja, beide A"), from the security review of the runbook change:
   the threat model names the new inputs and L5, L6 (Documents, AC-11), and the runner
   environment joins the certificate fields (decision 11).
+- Revision 3 (2026-12-04, Simon Kraus, relayed: "Ja, A"): in the Ending bullet of Ending
+  an abandoned release, the sentence on when the release ends follows the checks and
+  rejections, as in `GOVERNANCE.md` (Releases), so it no longer reads as if they came
+  after the end. No rule changes.

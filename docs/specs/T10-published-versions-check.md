@@ -2,7 +2,9 @@
 
 Status: accepted (2026-12-02, Simon Kraus: "Angenommen"; scope of issue #11); revision 1
 accepted (2026-12-02, Simon Kraus: "Angenommen"; see Revisions); revision 2 (2026-12-04)
-points to [T16](T16-published-versions-starter.md) for rule 4 and the maintainer pins
+points to [T16](T16-published-versions-starter.md) for rule 4 and the maintainer pins;
+revision 3 (2026-12-04, Simon Kraus, relayed: "Ja, A") matches the runbook on a recreated
+repository and the monthly look
 
 ## Goal
 
@@ -199,13 +201,15 @@ included. No other data is stored.
   the name the script fixes, a transfer to another owner changes the owner ID and the name,
   and a recreated repository has new IDs. After a rename or transfer GitHub redirects the
   old URL, so every version is `could not check` (the fetch refuses the redirect) until the
-  fixed name changes; after that, and after a recreation, every version published before it
-  is not proven. The fixed name and the pinned IDs then change only through a pull request
-  agreed by all maintainers, which pins every earlier version as unproven, with the reason, as for
-  retired keys. Until a release from the new repository moves every dist-tag to a version
-  proven under the new pins, the check fails on the dist-tags; the pull request says so. A
-  recreated repository is legitimate only after the maintainers have ruled out the attack
-  above.
+  fixed name changes; after that, every version published before it is not proven. In a
+  recreated repository the workflow's guard, which names the pinned repository ID, skips
+  the job, so nothing fails there until the guard names the new ID; after that, every
+  version published before the recreation is not proven. The fixed name, the pinned IDs,
+  and the guard then change only through a pull request agreed by all maintainers, which
+  pins every earlier version as unproven, with the reason, as for retired keys. Until a
+  release from the new repository moves every dist-tag to a version proven under the new
+  pins, the check fails on the dist-tags; the pull request says so. A recreated repository
+  is legitimate only after the maintainers have ruled out the attack above.
 - GitHub disables scheduled workflows in a public repository after 60 days without
   activity. The monthly runbook step covers it.
 - Rate limits: the workflow uses its token; a local run without a token uses GitHub's
@@ -221,14 +225,14 @@ IDs included) fails the run.
 
 ## Runbook and documents
 
-Revised by T16 (see Revisions).
+Revised by T16 and by revision 3 (see Revisions).
 
 - `GOVERNANCE.md` (Releases): the scheduled check replaces the manual comparison.
   - After every release, the approver confirms that a run of the workflow on `main`
     (scheduled, after the release run, or started on `main`) after the release lists the
     new version as `proven`, and starts the workflow on `main` again if none does yet.
-  - Once a month, a maintainer confirms that the workflow is enabled and that its last
-    scheduled run passed.
+  - Once a month, a maintainer confirms that the workflow is enabled and that in its last
+    scheduled run the job `check` ran and passed; a skipped job is not a pass.
   - Every `not proven` result is a security incident (`SECURITY.md`). Only `could not
     check` from a source error followed by a passing run, and `pending` within the hour,
     are not.
@@ -278,8 +282,10 @@ Revised by T16 (see Revisions).
 - L4: The repository IDs are pins, read from the clone the check runs in. In a repository
   recreated by an attacker, the workflow, the script, and its pins come from the attacker's
   `main` (as in L2), so the attacker can change them, and the ID binding (rule 3) holds only
-  in a run from a clone made before the recreation, such as a maintainer's machine. The
-  audit log remains the check for a deleted repository.
+  in a run from a clone made before the recreation, such as a maintainer's machine. Unless
+  it is changed there, the workflow's guard skips the job in a recreated repository, so
+  nothing fails; the monthly look, which does not count a skipped job as a pass, and the
+  audit log remain the checks for a deleted repository.
 
 ## Out of scope
 
@@ -378,3 +384,8 @@ package contents; opening issues or advisories automatically.
   this spec describes rule 4, the pins, or the fields rule 3 reads, T16 holds: rules 3 and
   4, "pending", Pins, Error handling, Data, Runbook and documents, limit L1, and AC-1,
   AC-5, and AC-8. The other rules stay as they are.
+- Revision 3 (2026-12-04, Simon Kraus, relayed: "Ja, A"): Edge cases, Runbook and
+  documents, and limit L4 now say what `GOVERNANCE.md` (Releases) and the threat model
+  already say: the workflow's guard skips the job in a recreated repository until it
+  names the new ID, and the monthly look requires that the job `check` ran and passed in
+  the last scheduled run. No rule changes.
