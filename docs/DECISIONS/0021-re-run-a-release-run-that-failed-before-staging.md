@@ -1,0 +1,84 @@
+# 0021 — Re-run a release run that failed before staging
+Date: 2026-12-04 · Status: proposed
+
+## Context
+
+Releases are staged on npm by the release workflow and go live only when the maintainer who
+started the release approves them on npm; the other maintainer approves the deployment in
+the environment `npm-publish` ([ADR 0013](0013-stage-releases-for-approval-on-npm.md)).
+Another maintainer can end a release its starter abandoned
+([ADR 0014](0014-end-an-abandoned-release-without-its-starter.md)), and the starter reads
+the provenance of the attempt that staged the version in the Sigstore log
+([ADR 0015](0015-check-release-provenance-in-the-sigstore-log.md)).
+
+The runbook (`GOVERNANCE.md`, Releases) ends a release when its run fails without staging a
+version, and says nothing about re-running that run or about the version afterwards
+([issue #29](https://github.com/wardedauth/warded/issues/29)). It covers a re-run after
+staging (it fails at staging) and a rejected version (the next release uses the next patch
+version). A run that failed or was cancelled before staging, for example on a network error
+or a deployment waiting without a review request, falls between the two.
+
+GitHub re-runs a run as a new attempt with the same commit and ref, for up to 30 days and at
+most 50 times; "Re-run failed jobs" keeps the outputs of jobs it does not run. With
+"Prevent self-reviews", the user who initiates a deployment cannot approve it; whether that
+is the user who started the current attempt or the initial run is not documented.
+
+## Problem
+
+May a release run that failed before staging be re-run, by whom, when, and how; and if the
+release ends instead, how is its version released?
+
+## Options
+
+1. **No re-run.** Every failure before staging ends the release, and the version moves on.
+   Simple, but a network error burns a version number and a signed tag, and a stuck
+   deployment, which can only be cancelled, always does.
+2. **Re-run by the starter, only for failures outside the checks, all jobs.** The release
+   stays in progress; every attempt is started by the starter, so the other maintainer stays
+   the approver in `npm-publish` and the undocumented self-review detail does not matter. A
+   failed check still ends the release. Needs one more check before the approval on npm
+   (who started the attempt that staged).
+3. **Re-run by any maintainer.** With two maintainers, a re-run by the other one leaves no
+   one who may approve the deployment: GitHub blocks them, the runbook blocks the starter.
+4. **Release the same version again under a new tag.** Deleting or moving `vX.Y.Z` needs the
+   admin bypass of the tag ruleset and breaks the check that the tag object is the one the
+   starter shared before the push.
+
+## Recommendation
+
+Option 2, with the next patch version after a release that ended without an approval:
+
+- The release stays in progress; only its starter re-runs its run, with "Re-run all jobs".
+- A re-run is allowed only if no attempt started its staging step and each failure's cause,
+  as its log shows it, lies outside the checks (network, registry, runner, timeout, or a
+  deployment waiting without a review request, which the starter cancelled). A failed check
+  or a cause the log does not show ends the release; an attempt whose staging step started
+  keeps the existing rules.
+- No window of its own: the starter re-runs or ends the release; ADR 0014 covers a silent
+  starter. A run is never re-run after its release ended; a stage from such a re-run is an
+  incident and never approved.
+- Before approving on npm, the starter checks that they started the attempt that staged,
+  and that every earlier attempt failed before its staging step.
+- A version whose release ended without an approval is never staged again; the next release
+  uses the next patch version. No tag is deleted, moved, or recreated.
+
+## Decision
+
+Proposed by Simon Kraus on 2026-12-04: the recommendation above, in full ("Ja, alle A",
+relayed).
+
+To be accepted with the approval of all maintainers in the pull request that adds this ADR
+([ADR 0010](0010-decide-significant-changes-by-phase.md)).
+
+## Consequences
+
+- `GOVERNANCE.md` (Releases) holds the re-run rule, the end of a release whose run failed
+  before staging, the version afterwards, and the new check before the approval on npm. The
+  threat model (section 3) and the security checklist (section 13) name the rule.
+- `release.yml`, the rulesets, `.github/allowed_signers`, the environment `npm-publish`, the
+  npm trusted publisher, and the published-versions check do not change.
+- A flaky test or another failed check still costs a version number.
+- ADRs 0013, 0014, and 0015 stay as they are; this ADR extends 0013 and 0014.
+- Revisit when a third maintainer joins (a re-run by someone other than the starter would no
+  longer deadlock), or when GitHub documents which user "Prevent self-reviews" blocks on a
+  re-run.
