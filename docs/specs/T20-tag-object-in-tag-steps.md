@@ -125,10 +125,11 @@ pending deployments with
 `gh api repos/wardedauth/warded/actions/runs/<run>/pending_deployments`. The approver's
 confirmation to all maintainers that no review request reached them records what the
 call returned for `npm-publish`: listed or not, its reviewers, and
-`current_user_can_approve` (which only the caller sees). The starter cancels only after
-that confirmation; a call made after the cancel shows nothing and does not count.
-Without that confirmation the cause is not shown, no re-run follows, and the starter ends
-the release as abandoned, as that item says today. The recorded result is for the record
+`current_user_can_approve` (which only the caller sees). The starter cancels for a
+re-run only after that confirmation; a call made after the cancel shows nothing and does
+not count. Without that confirmation the cause is not shown, no re-run follows, and the
+starter ends the release as abandoned, which cancels the run as "Ending an abandoned
+release" says. The recorded result is for the record
 only: apart from Q1 it changes no decision, and the rest of that item, and who decides
 whether the cause is shown, stay as they are.
 
