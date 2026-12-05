@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-05, Simon Kraus, direct: "Angenommen", with Q1 "Ja, normal
 reviewen (Recommended)" and Q2 "Ja, auch beim Beenden (Recommended)"; review closed at the
-round cap with arch-r3-1 fixed and not re-reviewed)
+round cap with its last finding fixed and not re-reviewed)
 
 ## Goal
 

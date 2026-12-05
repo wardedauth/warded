@@ -125,6 +125,16 @@ account with write access can re-run a run, and GitHub does not document which u
 "Prevent self-reviews" blocks on a re-run; the published-versions check does not rely on
 it (L5 below).
 
+**The fetched tag object** (`GOVERNANCE.md`, Releases; ADR 0023): before any check of the
+tag object, the tag check prints the object git fetched for `refs/tags/vX.Y.Z` with its
+type, and the `main` commit, from git only and nothing from the tag object's content. The
+runbook compares that tag line with the full ID the starter shared before the push at both
+approvals, after a failed tag check, and when a release ends without an approval on npm;
+another type or ID is an incident, also when the tag is restored later, so a tag moved or
+re-signed during a run leaves a trace in the log. The printed IDs come from the script on
+the run's commit, which the approver checks is the tagged commit on `main`, the same limit
+as for the tag check itself; the comparison is done by people, from the log.
+
 **Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
 the starter can end a release 14 days after its GitHub release without an approval of its
 staged version on npm, and no earlier than 3 days after a notice to the starter and all
@@ -265,7 +275,8 @@ first release shows the whole path):
 1. Only a published release starts the workflow. Every job, and the publish job again
    after the approval, accepts only an annotated `vX.Y.Z` tag on `main`, SSH-signed by a
    key in `.github/allowed_signers` on `main`, whose commit is checked out and whose
-   package version equals the tag (`verify-release-tag.test.ts`).
+   package version equals the tag, and prints the fetched tag object and the `main`
+   commit before any check of the tag object (`verify-release-tag.test.ts`).
 2. Nothing is installed or built before the tag check passes.
 3. Only the publish job has an OIDC token. It installs nothing and runs only GitHub-owned
    actions pinned to a commit SHA; no job holds an npm token or another secret. It

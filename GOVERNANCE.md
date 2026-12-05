@@ -59,7 +59,8 @@ that no single person or company can stall or capture it.
 - **Starting a release.** A maintainer whose key is in
   [`.github/allowed_signers`](.github/allowed_signers) signs an annotated tag `vX.Y.Z`
   on a `main` commit whose `packages/warded/package.json` has version `X.Y.Z`
-  (`git tag -s`), notes the tag object (`git rev-parse vX.Y.Z`) and shares it with the other
+  (`git tag -s`), notes the full ID of the tag object that `git rev-parse
+  refs/tags/vX.Y.Z` prints (not an abbreviation) and shares it with the other
   maintainers, pushes the tag, and publishes a GitHub release for it. Publishing the
   release starts the workflow; a tag alone starts nothing.
 - **Start one release at a time.** GitHub keeps only one waiting run, and a further
@@ -94,13 +95,23 @@ that no single person or company can stall or capture it.
   failed check in such a step and before the release ends, the starter compares the tag
   on GitHub (`git ls-remote origin refs/tags/vX.Y.Z`) with the tag object they shared
   before the push: a tag that is missing or points to another object is an incident too.
-  No `v*` tag is ever deleted or moved. A
-  deployment waiting without a review
-  request leaves no log: before cancelling the run, the starter tells all maintainers
-  the run, the attempt, and that no review request appears, and that message records
-  the cause; the approver confirms that none reached them.
-  - Otherwise (a failed check, a cause neither the log nor that message shows, or GitHub
-    refusing a re-run), the starter ends the release as abandoned (see "Ending an
+  The starter also reads the tag line of every tag step of every attempt of the run (see
+  "Checks"); one that does not show the shared tag object is an incident, whatever
+  `ls-remote` shows. No `v*` tag is ever deleted or moved. A deployment waiting without a
+  review request leaves no log: before cancelling the run, the starter tells all
+  maintainers the run, the attempt, and that no review request appears, and that message
+  records the cause; the approver confirms that none reached them. While the deployment
+  still waits, the approver reads the run's pending deployments (`gh api
+  repos/wardedauth/warded/actions/runs/<run>/pending_deployments`), and their
+  confirmation records what the call returned for `npm-publish`: listed or not, its
+  reviewers, and `current_user_can_approve`. The starter cancels for a re-run only after
+  that confirmation; a call made after the cancel does not count. If the call lists
+  `npm-publish` and says the approver can approve, the approver reviews the deployment as
+  under "Before approving" instead, the starter tells all maintainers that the message no
+  longer applies, and nothing is cancelled. The recorded result changes nothing else.
+  - Otherwise (a failed check, a cause neither the log nor that message with the
+    approver's confirmation shows, or GitHub refusing a re-run), the starter ends the
+    release as abandoned (see "Ending an
     abandoned release") and tells all maintainers the release, its version, the run, the
     failed attempt, and its cause; the cutoff is when GitHub shows the run completed. For
     a missing or moved release tag they also report the incident with the run, the
@@ -121,7 +132,22 @@ that no single person or company can stall or capture it.
   `main` before it installs anything, and the publish job verifies it again after the
   approval. The check and build jobs run without the publishing credential; the publish
   job installs nothing and accepts only a tarball that holds `@warded/core` at the
-  version of the tag.
+  version of the tag. Before any check of the tag object, each tag step prints a *tag
+  line*, `release tag check: refs/tags/vX.Y.Z is TYPE ID` (the object git fetched for the
+  tag and its type), and a *main line* with the `main` commit it checks against
+  ([ADR 0023](docs/DECISIONS/0023-print-and-compare-the-fetched-release-tag-object.md)). A
+  tag line *shows the shared tag object* when it names type `tag` and exactly the full ID
+  the starter shared before the push. The approver compares the tag lines before
+  approving, the starter before approving on npm and after a failed tag check, and
+  whoever ends a release without an approval on npm, by a rejection or as abandoned,
+  reads the tag line of every tag step of every attempt of its run before the release
+  ends. A tag line that does not show the shared tag object means the check does not
+  match: the approver rejects the deployment, the starter does not approve on npm, no
+  stage matches the run, and it is a security incident ([SECURITY.md](SECURITY.md)),
+  whatever `git ls-remote` shows later; the report names the run, the attempt, the step,
+  and the tag line. A tag step whose log has no tag line failed before the check resolved
+  the tag (a fetch error, a missing ref or object); the rules above for such a step stay.
+  The main line is for the record: an incident report quotes it, and no check compares it.
 - **Two-person rule:** every release needs two maintainers, each with their own
   approval. Staging waits in the protected environment `npm-publish` until a maintainer
   other than the one who started the run approves. Only the starter re-runs a release run
@@ -136,11 +162,13 @@ that no single person or company can stall or capture it.
   runbook does.
 - **Before approving**, the approver checks on GitHub, not only on the run's summary
   page: the tag is on `main` and the run's commit is the tagged commit; the tag check
-  passed; every change to `.github/allowed_signers`, `release.yml`, and the release
-  scripts since the last release, as listed on the summary page and in the history of
-  those files on `main`, was agreed by all maintainers; and the required settings below
-  are unchanged (organization audit log). The listing runs from the tagged commit, so
-  the history on GitHub is the reference. For an attempt after the first, the approver
+  passed; the tag lines of the tag steps in `check` and `build` of the attempt, and for
+  an attempt after the first those of every earlier attempt of the run, show the shared
+  tag object (see "Checks"); every change to `.github/allowed_signers`, `release.yml`,
+  and the release scripts since the last release, as listed on the summary page and in
+  the history of those files on `main`, was agreed by all maintainers; and the required
+  settings below are unchanged (organization audit log). The listing runs from the
+  tagged commit, so the history on GitHub is the reference. For an attempt after the first, the approver
   also checks that the starter started it and every earlier attempt, that the check and
   build jobs ran in it (each started after the attempt did), that the release has not
   ended, and that every earlier attempt ended without success before its staging step
@@ -170,6 +198,8 @@ that no single person or company can stall or capture it.
     on GitHub), its check, build, and publish jobs all ran in it (each started after the
     attempt did), and every earlier attempt of the run ended without success before its
     staging step started;
+  - the tag lines of all three tag steps in the attempt that staged the version, and of
+    every earlier attempt of the run, show the shared tag object (see "Checks");
   - the staged version's shasum equals the SHA-1 shasum in that attempt's job summary;
     npm does not show the stage ID on npmjs.com, so an approval with `npm stage approve`
     uses the ID that `npm stage list` shows for this stage, and where that attempt's
@@ -206,8 +236,9 @@ that no single person or company can stall or capture it.
   matches a release run
   only if the trusted publisher staged it from an attempt of that release's run,
   identified on GitHub as under "Approving on npm" (its release event, signed head
-  commit, unchanged tag object, and the approval of the attempt in `npm-publish` by the
-  other maintainer; the attempt need not have concluded `success`), its shasum equals
+  commit, unchanged tag object, every tag line of the run showing the shared tag object,
+  and the approval of the attempt in `npm-publish` by the other maintainer; the attempt
+  need not have concluded `success`), its shasum equals
   that attempt's summary, the signing certificate in the transparency log entry that the
   attempt's staging log names passes every check under "Approving on npm" for that run
   and attempt, and, where the attempt's log has a stage ID, it equals the one `npm stage
@@ -250,7 +281,8 @@ that no single person or company can stall or capture it.
     completed (cancelling also stops a deployment waiting in `npm-publish`) and waits
     until GitHub shows the run completed; that moment is the cutoff for stages from the
     run. They do the checks under "Approving on npm" that need no approval, as the
-    starter would (the tag object is the one the starter shared before the push), and
+    starter would (the tag object is the one the starter shared before the push),
+    including the tag line of every tag step of every attempt of the run, and
     reject, each as under "Rejecting on npm", the release's staged version, if any, and
     every other stage that does not match the run of a release in progress, each of those
     as an incident. The release ends when its staged version is rejected or, if the run
