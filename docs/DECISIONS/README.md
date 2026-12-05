@@ -27,3 +27,4 @@ New decisions go through the process for significant changes in [GOVERNANCE.md](
 | [0020](0020-ml-dsa-through-web-crypto-only.md) | ML-DSA through Web Crypto only | accepted |
 | [0021](0021-re-run-a-release-run-that-failed-before-staging.md) | Re-run a release run that failed before staging | accepted |
 | [0022](0022-bind-the-approval-rule-to-the-runs-starter.md) | Bind the published-versions approval rule to the run's starter and the maintainers | accepted |
+| [0023](0023-print-and-compare-the-fetched-release-tag-object.md) | Print the fetched release tag object and compare it with the shared one | accepted |

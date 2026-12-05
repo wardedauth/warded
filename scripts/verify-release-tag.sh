@@ -6,6 +6,11 @@
 # refs/remotes/origin/main, so no tag of the same short name can stand in for it. Exit 0 when every check passes;
 # otherwise exit 1 with the reason on stderr. The checks, in order:
 #   - TAG is vMAJOR.MINOR.PATCH,
+#   - refs/tags/TAG exists; stdout gets "release tag check: refs/tags/TAG is
+#     TYPE ID" (the object it points to and git's type for it),
+#   - MAIN_REF is a full ref name of a commit; stdout gets "release tag check:
+#     MAIN_REF is commit ID". Both lines come from git only, before any check
+#     of the tag object, and never anything from the tag object's content,
 #   - refs/tags/TAG is an annotated tag whose tag object carries the same name,
 #   - its signature, as git detects the format, is SSH, by a key in
 #     .github/allowed_signers as it is on MAIN_REF,
@@ -32,16 +37,20 @@ done
 
 # Exact lookups: git would fall back to other refs of a similar name, so
 # refs/tags/TAG is resolved once and only its object ID is used from here on.
+not_annotated="$tag is not an annotated tag; a release needs a signed, annotated tag"
 ref="$(git show-ref --verify --hash "refs/tags/$tag" 2>/dev/null)" || fail "no tag $tag"
-[ "$(git cat-file -t "$ref")" = tag ] \
-  || fail "$tag is not an annotated tag; a release needs a signed, annotated tag"
-[ "$(git cat-file tag "$ref" | sed -n -e '/^$/q' -e 's/^tag //p')" = "$tag" ] \
-  || fail "the tag object behind $tag was created under another name"
+ref_type="$(git cat-file -t "$ref")" || fail "$not_annotated"
+echo "release tag check: refs/tags/$tag is $ref_type $ref"
 
 [[ "$main" == refs/* ]] || fail "MAIN_REF must be a full ref name such as refs/remotes/origin/main: $main"
 # An exact lookup: rev-parse would fall back to refs/tags/$main when $main is missing.
 main_commit="$(git show-ref --verify --hash "$main" 2>/dev/null)" || fail "no commit $main"
 main_commit="$(git rev-parse --verify --quiet "$main_commit^{commit}")" || fail "no commit $main"
+echo "release tag check: $main is commit $main_commit"
+
+[ "$ref_type" = tag ] || fail "$not_annotated"
+[ "$(git cat-file tag "$ref" | sed -n -e '/^$/q' -e 's/^tag //p')" = "$tag" ] \
+  || fail "the tag object behind $tag was created under another name"
 
 # The signers come from MAIN_REF, never from the tagged commit.
 signers="$(mktemp "${TMPDIR:-/tmp}/allowed-signers.XXXXXX")"

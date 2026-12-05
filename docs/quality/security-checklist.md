@@ -340,6 +340,11 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
 - Does every check read its trusted input from `main` or the release event, never from the
   tagged commit or from an earlier job's output alone?
 - Does the tag check accept only SSH signatures, detected the way git detects the format?
+- Does the tag check print the fetched tag object (its full ID and type) and the `main` commit
+  before any check of the tag object, from git only, never from the tag object's content? Does
+  the runbook compare that tag object with the full ID the starter shared before the push at
+  both approvals, after a failed tag check, and when a release ends without an approval on npm,
+  and does it count a tag step whose log is missing (logs or run deleted) as a mismatch?
 - Does the tarball check refuse every archive form beyond plain ustar files and directories (zero
   blocks, data after the end, pax and GNU headers, links), the same on every host?
 - Does every job check out the event's commit, not the tag by name, and does the publish job check
@@ -411,6 +416,8 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
 
 - Tags that are lightweight, unsigned, signed with OpenPGP or X.509, signed by a key that only a
   branch adds, not on `main`, or not equal to the package version are refused.
+- The tag check prints the fetched tag object and `main` before refusing a tag whose ref
+  resolves, and a tag message holding a workflow command or a fake tag line reaches no output.
 - A tarball with a second manifest (outside `package/`, duplicated, behind a lone zero block,
   hidden by a pax or GNU header), a link entry, another name or version, or an extra file in the
   handover is refused.
