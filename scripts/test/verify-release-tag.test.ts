@@ -613,9 +613,8 @@ describe("verify-release-tag", () => {
     expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "commit"));
   });
 
-  // T20 AC-4: nothing from the tag object's content reaches standard output
-  it("prints nothing from the tag object's content", () => {
-    const repo = newRepo();
+  // A signed tag whose message holds a workflow command and a fake tag line, by a starter with their own email.
+  function tagWithHostileMessage(repo: string, key: string): void {
     const message = [
       "v1.2.3",
       "",
@@ -626,17 +625,40 @@ describe("verify-release-tag", () => {
     const starter = { ...gitEnv, GIT_COMMITTER_EMAIL: "starter@example.invalid" };
     execFileSync(
       "git",
-      ["-c", "gpg.format=ssh", "-c", `user.signingkey=${trustedKey}`, "tag", "-s", "v1.2.3", "--cleanup=verbatim", "-F", "-"],
+      ["-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", "v1.2.3", "--cleanup=verbatim", "-F", "-"],
       { cwd: repo, env: starter, input: message },
     );
     expect(git(repo, "cat-file", "tag", "v1.2.3")).toContain("::warning::from the tag message");
+  }
+
+  function expectNoTagContent(output: string): void {
+    expect(output).not.toContain("::warning::");
+    expect(output).not.toContain("starter@example.invalid");
+    expect(output).not.toContain("0000000000000000000000000000000000000000");
+  }
+
+  // T20 AC-4: nothing from the tag object's content reaches standard output
+  it("prints nothing from the tag object's content", () => {
+    const repo = newRepo();
+    tagWithHostileMessage(repo, trustedKey);
     const result = check(repo, "v1.2.3");
     expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
     expect(result.stdout).toBe(
       tagLine(repo, "v1.2.3", "tag") + mainLine(repo) + "release tag check: v1.2.3 may be released\n",
     );
-    expect(result.stdout).not.toContain("::warning::");
-    expect(result.stdout).not.toContain("starter@example.invalid");
-    expect(result.stdout).not.toContain("0000000000000000000000000000000000000000");
+    expectNoTagContent(result.stdout);
+  });
+
+  // T20 AC-4: a refused signature writes git's verification output to stderr, never the tag object's content
+  it("prints nothing from the tag object's content when it refuses the signature", () => {
+    const repo = newRepo();
+    tagWithHostileMessage(repo, untrustedKey);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("is not signed by a key in .github/allowed_signers on refs/heads/main");
+    expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "tag") + mainLine(repo));
+    expectNoTagContent(result.stdout);
+    expectNoTagContent(result.stderr);
   });
 });
