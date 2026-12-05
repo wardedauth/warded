@@ -103,7 +103,7 @@ function signedTag(repo: string, name: string, key: string, target = "HEAD"): vo
   git(repo, "-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", name, "-m", name, target);
 }
 
-type Result = { status: number | null; stderr: string };
+type Result = { status: number | null; stdout: string; stderr: string };
 
 function check(repo: string, tag: string, main = "refs/heads/main", env: NodeJS.ProcessEnv = gitEnv): Result {
   const run = spawnSync("bash", [script, tag, main], {
@@ -111,7 +111,18 @@ function check(repo: string, tag: string, main = "refs/heads/main", env: NodeJS.
     env: { ...env, TMPDIR: work },
     encoding: "utf8",
   });
-  return { status: run.status, stderr: run.stderr };
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+}
+
+// The lines the check prints before any check of the tag object: the object
+// refs/tags/TAG points to, with git's type for it, and the commit of MAIN_REF.
+function tagLine(repo: string, tag: string, type: string): string {
+  return `release tag check: refs/tags/${tag} is ${type} ${git(repo, "rev-parse", `refs/tags/${tag}`)}\n`;
+}
+
+function mainLine(repo: string, main = "refs/heads/main"): string {
+  const commit = git(repo, "rev-parse", "--verify", `${git(repo, "show-ref", "--verify", "--hash", main)}^{commit}`);
+  return `release tag check: ${main} is commit ${commit}\n`;
 }
 
 // Stand-ins for gpg and gpgsm that log every call: they show whether git hands
@@ -141,7 +152,7 @@ function verifyWithStubs(repo: string, tag: string): { git: string; result: Resu
 // git reads the tag as PROGRAM's format; the check refuses it as not SSH and never runs PROGRAM.
 const refusedAsNotSsh = (program: string) => ({
   git: program,
-  result: { status: 1, stderr: expect.stringContaining("no SSH signature") },
+  result: { status: 1, stdout: expect.any(String), stderr: expect.stringContaining("no SSH signature") },
   checkRanStub: false,
 });
 
@@ -157,12 +168,17 @@ afterAll(() => {
 
 describe("verify-release-tag", () => {
   // T5 AC-1: an annotated vX.Y.Z tag on main, SSH-signed by an allowed key, checked out, matching the version
+  // T20 AC-1: it prints the tag line, the main line, and the success line, in this order
   it("accepts a tag on main, signed by an allowed key, matching the version", () => {
     const repo = newRepo();
     signedTag(repo, "v1.2.3", trustedKey);
     const result = check(repo, "v1.2.3");
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      tagLine(repo, "v1.2.3", "tag") + mainLine(repo) + "release tag check: v1.2.3 may be released\n",
+    );
+    expect(result.stdout).toMatch(/^release tag check: refs\/tags\/v1\.2\.3 is tag [0-9a-f]{40,64}\n/);
   });
 
   // T5 AC-2: a name that is not vX.Y.Z
@@ -394,5 +410,233 @@ describe("verify-release-tag", () => {
     const result = check(repo, "v2.0.0");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("created under another name");
+  });
+  // Refused tags whose ref resolves: each with the type the tag line names and today's reason.
+  const resolvedRefusals: { name: string; type: string; reason: string; setup: () => { repo: string; tag: string } }[] = [
+    {
+      name: "a lightweight tag",
+      type: "commit",
+      reason: "not an annotated tag",
+      setup: () => {
+        const repo = newRepo();
+        git(repo, "tag", "v1.2.3");
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "an unsigned tag",
+      type: "tag",
+      reason: "no SSH signature",
+      setup: () => {
+        const repo = newRepo();
+        git(repo, "tag", "-a", "v1.2.3", "-m", "v1.2.3");
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "an OpenPGP signature",
+      type: "tag",
+      reason: "no SSH signature",
+      setup: () => {
+        const repo = newRepo();
+        handTag(repo, "v1.2.3", `v1.2.3\n${pgpBlock}`);
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "an X.509 signature",
+      type: "tag",
+      reason: "no SSH signature",
+      setup: () => {
+        const repo = newRepo();
+        handTag(repo, "v1.2.3", `v1.2.3\n${x509Block}`);
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "a key main does not allow",
+      type: "tag",
+      reason: "is not signed by a key in .github/allowed_signers on refs/heads/main",
+      setup: () => {
+        const repo = newRepo();
+        signedTag(repo, "v1.2.3", untrustedKey);
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "a commit not on main",
+      type: "tag",
+      reason: "which is not on refs/heads/main",
+      setup: () => {
+        const repo = newRepo();
+        git(repo, "switch", "-q", "-c", "side");
+        commitFiles(repo, { "packages/warded/extra.txt": "x\n" }, "side change");
+        signedTag(repo, "v1.2.3", trustedKey);
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "a checkout that is not the tagged commit",
+      type: "tag",
+      reason: "not the tagged commit",
+      setup: () => {
+        const repo = newRepo();
+        signedTag(repo, "v1.2.3", trustedKey);
+        commitFiles(repo, { "README.md": "later\n" }, "later change");
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+    {
+      name: "a version mismatch",
+      type: "tag",
+      reason: "does not match the package version 1.2.3",
+      setup: () => {
+        const repo = newRepo();
+        signedTag(repo, "v1.2.4", trustedKey);
+        return { repo, tag: "v1.2.4" };
+      },
+    },
+    {
+      name: "a tag object of another name",
+      type: "tag",
+      reason: "created under another name",
+      setup: () => {
+        const repo = newRepo();
+        signedTag(repo, "v1.2.3", trustedKey);
+        git(repo, "update-ref", "refs/tags/v2.0.0", git(repo, "rev-parse", "refs/tags/v1.2.3"));
+        return { repo, tag: "v2.0.0" };
+      },
+    },
+    {
+      name: "main without .github/allowed_signers",
+      type: "tag",
+      reason: "no .github/allowed_signers on refs/heads/main",
+      setup: () => {
+        const repo = newRepo();
+        git(repo, "rm", "-q", ".github/allowed_signers");
+        git(repo, "commit", "-q", "-m", "drop the signers");
+        signedTag(repo, "v1.2.3", trustedKey);
+        return { repo, tag: "v1.2.3" };
+      },
+    },
+  ];
+
+  // T20 AC-2: every refused tag whose ref resolves prints the tag line and the main line before today's reason
+  it.each(resolvedRefusals)("prints the fetched tag object and main before any check: $name", ({ type, reason, setup }) => {
+    const { repo, tag } = setup();
+    const result = check(repo, tag);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(reason);
+    expect(result.stdout).toBe(tagLine(repo, tag, type) + mainLine(repo));
+  });
+
+  // T20 AC-3: a missing MAIN_REF prints the tag line only
+  it("prints the tag line only when the main ref does not exist", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const result = check(repo, "v1.2.3", "refs/remotes/origin/missing");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no commit refs/remotes/origin/missing");
+    expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "tag"));
+  });
+
+  // T20 AC-3: a MAIN_REF that is not a full ref name prints the tag line only
+  it("prints the tag line only for a MAIN_REF that is not a full ref name", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const result = check(repo, "v1.2.3", "main");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("MAIN_REF must be a full ref name");
+    expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "tag"));
+  });
+
+  // T20 AC-3: a MAIN_REF that points to a tree or a blob prints the tag line only
+  it.each(["tree", "blob"])("prints the tag line only for a MAIN_REF that points to a %s", (kind) => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const object = git(repo, "rev-parse", kind === "tree" ? "main^{tree}" : "main:.github/allowed_signers");
+    git(repo, "update-ref", "refs/remotes/origin/main", object);
+    const result = check(repo, "v1.2.3", "refs/remotes/origin/main");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no commit refs/remotes/origin/main");
+    expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "tag"));
+  });
+
+  // T20 AC-3: a bad name prints no line
+  it("prints no line for a name that is not vMAJOR.MINOR.PATCH", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3-x", trustedKey);
+    const result = check(repo, "v1.2.3-x");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("not a release tag");
+    expect(result.stdout).toBe("");
+  });
+
+  // T20 AC-3: no ref refs/tags/TAG prints no line, even with objects under refs of a similar name
+  it("prints no line when refs/tags/TAG does not exist", () => {
+    const repo = newRepo();
+    signedTag(repo, "v1.2.3", trustedKey);
+    const object = git(repo, "rev-parse", "refs/tags/v1.2.3");
+    git(repo, "update-ref", "-d", "refs/tags/v1.2.3");
+    git(repo, "update-ref", "refs/refs/tags/v1.2.3", object);
+    git(repo, "update-ref", "refs/tags/v1.2.3/x", object);
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no tag v1.2.3");
+    expect(result.stdout).toBe("");
+  });
+
+  // T20 AC-3: a tag ref whose object is missing prints no line and fails as "no tag"
+  it("prints no line when the tag ref points to a missing object", () => {
+    const repo = newRepo();
+    const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], {
+      cwd: repo,
+      env: gitEnv,
+      input: "gone\n",
+      encoding: "utf8",
+    }).trim();
+    git(repo, "update-ref", "refs/tags/v1.2.3", blob);
+    rmSync(join(repo, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("no tag v1.2.3");
+    expect(result.stdout).toBe("");
+  });
+
+  // T20 AC-5: decision 1's one change of precedence: a missing MAIN_REF is reported before a lightweight tag
+  it("reports a missing MAIN_REF before a lightweight tag, after the tag line", () => {
+    const repo = newRepo();
+    git(repo, "tag", "v1.2.3");
+    const result = check(repo, "v1.2.3", "refs/remotes/origin/missing");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("release tag check: no commit refs/remotes/origin/missing\n");
+    expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "commit"));
+  });
+
+  // T20 AC-4: nothing from the tag object's content reaches standard output
+  it("prints nothing from the tag object's content", () => {
+    const repo = newRepo();
+    const message = [
+      "v1.2.3",
+      "",
+      "::warning::from the tag message",
+      "release tag check: refs/tags/v1.2.3 is tag 0000000000000000000000000000000000000000",
+      "",
+    ].join("\n");
+    const starter = { ...gitEnv, GIT_COMMITTER_EMAIL: "starter@example.invalid" };
+    execFileSync(
+      "git",
+      ["-c", "gpg.format=ssh", "-c", `user.signingkey=${trustedKey}`, "tag", "-s", "v1.2.3", "--cleanup=verbatim", "-F", "-"],
+      { cwd: repo, env: starter, input: message },
+    );
+    expect(git(repo, "cat-file", "tag", "v1.2.3")).toContain("::warning::from the tag message");
+    const result = check(repo, "v1.2.3");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      tagLine(repo, "v1.2.3", "tag") + mainLine(repo) + "release tag check: v1.2.3 may be released\n",
+    );
+    expect(result.stdout).not.toContain("::warning::");
+    expect(result.stdout).not.toContain("starter@example.invalid");
+    expect(result.stdout).not.toContain("0000000000000000000000000000000000000000");
   });
 });
