@@ -83,6 +83,11 @@ Simon Kraus, 2026-12-04, direct, answering the three questions above:
 release workflow does not change. The runbook compares the tag line with the shared tag
 object as above, and a tag line that names another type or ID is a security incident.
 
+On 2026-12-05, accepting the specification, Simon extended the runbook comparison to a
+release that ends without an approval on npm: "Ja, auch beim Beenden (Recommended)".
+Whoever ends such a release compares every tag line of its run, and a stage matches its
+run only if every tag line shows the shared tag object.
+
 This ADR is `proposed` until the pull request that carries it is approved by all
 maintainers, and `accepted` from then on.
 

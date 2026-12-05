@@ -1,6 +1,8 @@
 # T20 — Print the fetched tag object in each tag step of the release workflow
 
-Status: draft (2026-12-04), waiting for acceptance (H1)
+Status: accepted (2026-12-05, Simon Kraus, direct: "Angenommen", with Q1 "Ja, normal
+reviewen (Recommended)" and Q2 "Ja, auch beim Beenden (Recommended)"; review closed at the
+round cap with arch-r3-1 fixed and not re-reviewed)
 
 ## Goal
 
@@ -102,18 +104,17 @@ starter shared before the push.
 - A tag step whose log has no tag line failed before the script resolved the tag (a fetch
   error, a missing ref or object, or, outside the workflow, an object git cannot read);
   the rules of today for such a step stay as they are.
-- **Ending a release without an approval on npm** (Q2, open for H1): a release can end
+- **Ending a release without an approval on npm** (decision 6, Q2 at H1): a release can end
   with no failed tag step and no approval, for example after failed tests or a rejection
   in `npm-publish` for another reason. Today "Ending an abandoned release" does the checks
   under "Approving on npm" that need no approval, and "Rejecting on npm" matches a stage
   to a run only with an "unchanged tag object"; neither says whether the tag lines count.
-  Proposed: they do. Whoever ends the release (the starter, or the maintainer who ends it
+  They do. Whoever ends the release (the starter, or the maintainer who ends it
   as abandoned) reads the tag line of every tag step of every attempt of the run before
   the release ends, and a stage matches its run only if every tag line of that run shows
   the shared tag object. Another type or ID is a security incident, as above.
-  Recommendation: yes; otherwise a tag re-signed by an allowed signer stays unreported
-  when its release fails a later check. If Simon declines, this becomes a deliberate limit
-  under Out of scope.
+  Otherwise a tag re-signed by an allowed signer would stay unreported when its release
+  fails a later check.
 - The main line is for the record: the incident report quotes it, and no runbook check
   compares it.
 
@@ -130,7 +131,7 @@ re-run only after that confirmation; a call made after the cancel shows nothing 
 not count. Without that confirmation the cause is not shown, no re-run follows, and the
 starter ends the release as abandoned, which cancels the run as "Ending an abandoned
 release" says. The recorded result is for the record
-only: apart from Q1 it changes no decision, and the rest of that item, and who decides
+only: apart from decision 5 it changes no decision, and the rest of that item, and who decides
 whether the cause is shown, stay as they are.
 
 GitHub's documentation (REST "Get pending deployments for a workflow run", read on
@@ -138,24 +139,26 @@ GitHub's documentation (REST "Get pending deployments for a workflow run", read 
 each with `reviewers` and `current_user_can_approve`; anyone with read access may call
 it. The documentation does not say what an empty list means.
 
-Open question Q1 (for H1): when the call lists `npm-publish` and says the approver can
-approve, should the approver review the deployment as usual instead of confirming, and
-nothing is cancelled? Recommendation: yes. The request exists, so the waiting has no
-cause outside the checks.
+Decision 5 (Q1 at H1): when the call lists `npm-publish` and says the approver can
+approve (`current_user_can_approve` true), the approver reviews the deployment as usual
+("Before approving") instead of confirming, the starter tells all maintainers that the
+message no longer applies, and nothing is cancelled. The request exists, so the waiting
+has no cause outside the checks.
 
 ### Documents
 
 - `GOVERNANCE.md`, Releases: the items above. "Checks" names the tag line.
 - Threat model (section 3): the tag check prints the fetched tag object and the `main`
-  commit, and the runbook compares the tag object with the shared one at both approvals
-  and after a failed tag check. The printed IDs come from the script on the run's commit,
+  commit, and the runbook compares the tag object with the shared one at both approvals,
+  after a failed tag check, and when a release ends without an approval on npm. The printed IDs come from the script on the run's commit,
   which the approver checks is the tagged commit on `main`, the same limit as for the tag
   check itself.
 - `docs/quality/security-checklist.md`, section 13: the tag-check question asks whether
   the tag check prints the fetched tag object and the `main` commit before any check of
   the tag object,
   from git only, and whether the runbook compares the tag object with the shared one.
-- ADR 0023 records decisions 1 to 3. Decision 4 is runbook text only and is recorded here.
+- ADR 0023 records decisions 1 to 3 and 6, which extends decision 3. Decisions 4 and 5
+  are runbook text only and are recorded here.
 - Spec T17: no change. Its out-of-scope item on `release.yml` and the scripts stays as
   history; this spec is the later task it left open.
 
@@ -240,6 +243,14 @@ Asked as class C questions on #36; his answers, verbatim:
 4. Optional addition, Simon's choice: "Ja, mit aufnehmen". The approver reads
    `pending_deployments` for a deployment waiting without a review request.
 
+At H1 (Simon, 2026-12-05, direct), on the questions the spec review raised:
+
+5. Q1: "Ja, normal reviewen (Recommended)". A pending deployment the approver can approve
+   is reviewed as usual, and nothing is cancelled.
+6. Q2: "Ja, auch beim Beenden (Recommended)". Whoever ends a release without an approval
+   on npm compares every tag line of its run, and a stage matches its run only if every
+   tag line shows the shared tag object.
+
 ## Acceptance criteria
 
 - AC-1: For an accepted tag, the script prints on standard output, in this order, the tag
@@ -265,9 +276,9 @@ Asked as class C questions on #36; his answers, verbatim:
   before a lightweight tag or a tag of another name, and `release.yml` is
   unchanged (its attack tests pass).
 - AC-6 (manual): `GOVERNANCE.md`, the threat model, and checklist section 13 say what
-  Runbook and Documents require, including the pending-deployments call, Q1 and Q2 as
-  decided at H1, and the full ID shared from `git rev-parse refs/tags/vX.Y.Z`; ADR 0023
-  records decisions 1 to 3.
+  Runbook and Documents require, including the pending-deployments call, decisions 5
+  and 6, and the full ID shared from `git rev-parse refs/tags/vX.Y.Z`; ADR 0023
+  records decisions 1 to 3 and 6.
 - AC-7 (manual): at the next release, the starter checks that the tag lines of all three
   tag steps show the shared tag object and that the runbook steps read as written.
 

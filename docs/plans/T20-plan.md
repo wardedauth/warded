@@ -23,7 +23,7 @@ unchanged.
 
 The runbook text follows the spec's items (Starting a release, Before approving,
 Approving on npm, Re-running a release run, Rejecting on npm, Ending an abandoned
-release, Checks), with Q1 and Q2 as Simon decided them at H1.
+release, Checks), with decisions 5 and 6 of the spec.
 The slice carries the spec, this plan, and ADR 0023 into `main`. Changing `GOVERNANCE.md`
 and a release script needs the agreement of all maintainers in this pull request (ADR
 0010, "Changes to this document"; the runbook, "Before approving"). The script is
@@ -53,5 +53,6 @@ One slice. No release starts while S1 is open.
 
 ## Decisions before delivery
 
-Decisions 1–4 of the spec are Simon's (2026-12-04, direct); decisions 1–3 are recorded in ADR 0023,
-which lands with S1. Q1 and Q2 are decided at H1.
+None open. Decisions 1–4 of the spec are Simon's (2026-12-04, direct), decisions 5 and 6
+(2026-12-05, direct, at H1); decisions 1–3 and 6 are recorded in ADR 0023, which lands
+with S1. Plan frozen on acceptance (2026-12-05, Simon: "Angenommen").
