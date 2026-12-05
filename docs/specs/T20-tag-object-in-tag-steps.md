@@ -2,7 +2,8 @@
 
 Status: accepted (2026-12-05, Simon Kraus, direct: "Angenommen", with Q1 "Ja, normal
 reviewen (Recommended)" and Q2 "Ja, auch beim Beenden (Recommended)"; review closed at the
-round cap with its last finding fixed and not re-reviewed)
+round cap with its last finding fixed and not re-reviewed); revision 2 with decision 7
+accepted (2026-12-05, Simon Kraus, direct: "Angenommen (Recommended)")
 
 ## Goal
 
@@ -101,9 +102,14 @@ starter shared before the push.
 - In every item above, a tag line that does not show the shared tag object means the
   check does not match: the approver rejects the deployment, the starter does not approve
   on npm, and the mismatch is a security incident.
-- A tag step whose log has no tag line failed before the script resolved the tag (a fetch
-  error, a missing ref or object, or, outside the workflow, an object git cannot read);
-  the rules of today for such a step stay as they are.
+- A tag step whose log is missing (the run's logs or the run itself deleted) counts as a
+  tag line that does not show the shared tag object, in every item above: the approver
+  rejects, the starter does not approve on npm, no stage matches the run, and it is a
+  security incident (decision 7). Anyone with write access can delete a run's logs or a
+  completed run, so a missing log could hide the trace these comparisons keep.
+- A tag step whose log exists but has no tag line failed before the script resolved the
+  tag (a fetch error, a missing ref or object, or, outside the workflow, an object git
+  cannot read); the rules of today for such a step stay as they are.
 - **Ending a release without an approval on npm** (decision 6, Q2 at H1): a release can end
   with no failed tag step and no approval, for example after failed tests or a rejection
   in `npm-publish` for another reason. Today "Ending an abandoned release" does the checks
@@ -152,11 +158,14 @@ has no cause outside the checks.
   commit, and the runbook compares the tag object with the shared one at both approvals,
   after a failed tag check, and when a release ends without an approval on npm. The printed IDs come from the script on the run's commit,
   which the approver checks is the tagged commit on `main`, the same limit as for the tag
-  check itself.
+  check itself. It names that write access deletes a run's logs or a completed run, that
+  the organization audit log documents only the deletion of a run, and that a missing log
+  of a tag step counts as a mismatch (decision 7).
 - `docs/quality/security-checklist.md`, section 13: the tag-check question asks whether
   the tag check prints the fetched tag object and the `main` commit before any check of
   the tag object,
-  from git only, and whether the runbook compares the tag object with the shared one.
+  from git only, and whether the runbook compares the tag object with the shared one and
+  counts a tag step whose log is missing as a mismatch.
 - ADR 0023 records decisions 1 to 3 and 6, which extends decision 3. Decisions 4 and 5
   are runbook text only and are recorded here.
 - Spec T17: no change. Its out-of-scope item on `release.yml` and the scripts stays as
@@ -197,6 +206,9 @@ None. The lines go to the job log only, not to the job summary (decision 2).
 - **`MAIN_REF` points to a tree or blob:** the tag line only, then today's reason.
 - **A re-run after a transport error:** the failed step has no tag line; the re-run's
   tag lines are compared like the others.
+- **Run logs or the run deleted:** the tag steps have no log; each counts as a tag line
+  that does not show the shared tag object, so no approval follows and it is an incident
+  (decision 7).
 - **Local run of the script:** prints the same lines; nothing depends on that.
 
 ## Error handling
@@ -251,6 +263,15 @@ At H1 (Simon, 2026-12-05, direct), on the questions the spec review raised:
    on npm compares every tag line of its run, and a stage matches its run only if every
    tag line shows the shared tag object.
 
+In delivery (Simon, 2026-12-05, relayed by the orchestrator), on a security review
+finding that a deleted run log leaves a tag step without a tag line:
+
+7. "A: als Abweichung (Empf.)". A tag step whose log is missing (logs or run deleted)
+   counts as a tag line that does not show the shared tag object: the approver rejects,
+   the starter does not approve on npm, no stage matches the run, and it is a security
+   incident. A step whose log exists without a tag line keeps today's rules. ADR 0023 does
+   not change.
+
 ## Acceptance criteria
 
 - AC-1: For an accepted tag, the script prints on standard output, in this order, the tag
@@ -276,8 +297,8 @@ At H1 (Simon, 2026-12-05, direct), on the questions the spec review raised:
   before a lightweight tag or a tag of another name, and `release.yml` is
   unchanged (its attack tests pass).
 - AC-6 (manual): `GOVERNANCE.md`, the threat model, and checklist section 13 say what
-  Runbook and Documents require, including the pending-deployments call, decisions 5
-  and 6, and the full ID shared from `git rev-parse refs/tags/vX.Y.Z`; ADR 0023
+  Runbook and Documents require, including the pending-deployments call, decisions 5,
+  6, and 7, and the full ID shared from `git rev-parse refs/tags/vX.Y.Z`; ADR 0023
   records decisions 1 to 3 and 6.
 - AC-7 (manual): at the next release, the starter checks that the tag lines of all three
   tag steps show the shared tag object and that the runbook steps read as written.

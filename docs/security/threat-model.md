@@ -133,7 +133,10 @@ approvals, after a failed tag check, and when a release ends without an approval
 another type or ID is an incident, also when the tag is restored later, so a tag moved or
 re-signed during a run leaves a trace in the log. The printed IDs come from the script on
 the run's commit, which the approver checks is the tagged commit on `main`, the same limit
-as for the tag check itself; the comparison is done by people, from the log.
+as for the tag check itself; the comparison is done by people, from the log. Anyone with
+write access can delete a run's logs or a completed run, and the organization audit log
+documents only the deletion of a run, so the runbook counts a tag step whose log is
+missing as a tag line that does not show the shared tag object, an incident.
 
 **Ending an abandoned release** (`GOVERNANCE.md`, Releases): any maintainer other than
 the starter can end a release 14 days after its GitHub release without an approval of its

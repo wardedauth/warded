@@ -145,8 +145,10 @@ that no single person or company can stall or capture it.
   match: the approver rejects the deployment, the starter does not approve on npm, no
   stage matches the run, and it is a security incident ([SECURITY.md](SECURITY.md)),
   whatever `git ls-remote` shows later; the report names the run, the attempt, the step,
-  and the tag line. A tag step whose log has no tag line failed before the check resolved
-  the tag (a fetch error, a missing ref or object); the rules above for such a step stay.
+  and the tag line. A tag step whose log is missing (its logs or its run deleted) counts
+  as a tag line that does not show the shared tag object. A tag step whose log exists but
+  has no tag line failed before the check resolved the tag (a fetch error, a missing ref
+  or object); the rules above for such a step stay.
   The main line is for the record: an incident report quotes it, and no check compares it.
 - **Two-person rule:** every release needs two maintainers, each with their own
   approval. Staging waits in the protected environment `npm-publish` until a maintainer
@@ -236,9 +238,10 @@ that no single person or company can stall or capture it.
   matches a release run
   only if the trusted publisher staged it from an attempt of that release's run,
   identified on GitHub as under "Approving on npm" (its release event, signed head
-  commit, unchanged tag object, every tag line of the run showing the shared tag object,
-  and the approval of the attempt in `npm-publish` by the other maintainer; the attempt
-  need not have concluded `success`), its shasum equals
+  commit, unchanged tag object, every tag line of the run showing the shared tag object
+  (a missing log of a tag step counts as one that does not), and the approval of the
+  attempt in `npm-publish` by the other maintainer; the attempt need not have concluded
+  `success`), its shasum equals
   that attempt's summary, the signing certificate in the transparency log entry that the
   attempt's staging log names passes every check under "Approving on npm" for that run
   and attempt, and, where the attempt's log has a stage ID, it equals the one `npm stage

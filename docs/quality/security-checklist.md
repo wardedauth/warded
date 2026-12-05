@@ -343,7 +343,8 @@ await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data)  // no associate
 - Does the tag check print the fetched tag object (its full ID and type) and the `main` commit
   before any check of the tag object, from git only, never from the tag object's content? Does
   the runbook compare that tag object with the full ID the starter shared before the push at
-  both approvals, after a failed tag check, and when a release ends without an approval on npm?
+  both approvals, after a failed tag check, and when a release ends without an approval on npm,
+  and does it count a tag step whose log is missing (logs or run deleted) as a mismatch?
 - Does the tarball check refuse every archive form beyond plain ustar files and directories (zero
   blocks, data after the end, pax and GNU headers, links), the same on every host?
 - Does every job check out the event's commit, not the tag by name, and does the publish job check
