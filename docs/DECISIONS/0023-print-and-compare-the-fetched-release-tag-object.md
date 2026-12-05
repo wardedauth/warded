@@ -1,5 +1,5 @@
 # 0023 — Print the fetched release tag object and compare it with the shared one
-Date: 2026-12-04 · Status: proposed
+Date: 2026-12-04 · Status: accepted
 
 ## Context
 
