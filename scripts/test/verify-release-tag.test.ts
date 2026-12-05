@@ -156,6 +156,30 @@ const refusedAsNotSsh = (program: string) => ({
   checkRanStub: false,
 });
 
+// A signed tag whose message holds a workflow command and a fake tag line, by a starter with their own email.
+function tagWithHostileMessage(repo: string, key: string): void {
+  const message = [
+    "v1.2.3",
+    "",
+    "::warning::from the tag message",
+    "release tag check: refs/tags/v1.2.3 is tag 0000000000000000000000000000000000000000",
+    "",
+  ].join("\n");
+  const starter = { ...gitEnv, GIT_COMMITTER_EMAIL: "starter@example.invalid" };
+  execFileSync(
+    "git",
+    ["-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", "v1.2.3", "--cleanup=verbatim", "-F", "-"],
+    { cwd: repo, env: starter, input: message },
+  );
+  expect(git(repo, "cat-file", "tag", "v1.2.3")).toContain("::warning::from the tag message");
+}
+
+function expectNoTagContent(output: string): void {
+  expect(output).not.toContain("::warning::");
+  expect(output).not.toContain("starter@example.invalid");
+  expect(output).not.toContain("0000000000000000000000000000000000000000");
+}
+
 beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), "verify-release-tag-"));
   trustedKey = newKey("trusted");
@@ -612,30 +636,6 @@ describe("verify-release-tag", () => {
     expect(result.stderr).toBe("release tag check: no commit refs/remotes/origin/missing\n");
     expect(result.stdout).toBe(tagLine(repo, "v1.2.3", "commit"));
   });
-
-  // A signed tag whose message holds a workflow command and a fake tag line, by a starter with their own email.
-  function tagWithHostileMessage(repo: string, key: string): void {
-    const message = [
-      "v1.2.3",
-      "",
-      "::warning::from the tag message",
-      "release tag check: refs/tags/v1.2.3 is tag 0000000000000000000000000000000000000000",
-      "",
-    ].join("\n");
-    const starter = { ...gitEnv, GIT_COMMITTER_EMAIL: "starter@example.invalid" };
-    execFileSync(
-      "git",
-      ["-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", "v1.2.3", "--cleanup=verbatim", "-F", "-"],
-      { cwd: repo, env: starter, input: message },
-    );
-    expect(git(repo, "cat-file", "tag", "v1.2.3")).toContain("::warning::from the tag message");
-  }
-
-  function expectNoTagContent(output: string): void {
-    expect(output).not.toContain("::warning::");
-    expect(output).not.toContain("starter@example.invalid");
-    expect(output).not.toContain("0000000000000000000000000000000000000000");
-  }
 
   // T20 AC-4: nothing from the tag object's content reaches standard output
   it("prints nothing from the tag object's content", () => {
